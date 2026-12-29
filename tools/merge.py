@@ -41,8 +41,13 @@ def main(goal):
             if path != 'github.jsonl' and len(apps) >= goal and pid not in apps:
                 continue
             row = apps.setdefault(pid,dict(id=pid,variants=[]))
+            # The stock build stays first. Show the shared title and signature warning
+            # on both tabs without copying any install metadata between variants.
+            shared = (pid == 'com.zhiliaoapp.musically' and path == 'github.jsonl'
+                      and item['source'] == 'GitHub'
+                      and any(v['source'] == 'Google Play' for v in row['variants']))
             for key in ('name','category','icon','summary'):
-                if item.get(key) and not row.get(key):
+                if item.get(key) and (not row.get(key) or (shared and key in ('name', 'summary'))):
                     row[key] = str(item[key]).strip()[:500]
                 item.pop(key, None)
             assert all(v['source'] != item['source'] for v in row['variants']), (pid,item['source'])

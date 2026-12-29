@@ -7,7 +7,17 @@ assert.equal(data.apps.length,new Set(data.apps.map(a=>a.id)).size);
 const added=data.apps.filter(a=>a.variants.some(v=>v.source==='GitHub'));
 assert.equal(added.length,data.sources.GitHub);
 assert.ok(added.length>=31);
-assert.equal(data.apps.length-added.length,10000);
+assert.equal(data.apps.filter(a=>a.variants.some(v=>v.source!=='GitHub')).length,10000);
+const tiktok=data.apps.find(a=>a.id==='com.zhiliaoapp.musically');
+const terraT=fs.readFileSync('catalog/github.jsonl','utf8').trim().split('\n').map(s=>JSON.parse(s)).find(a=>a.id===tiktok.id);
+if(terraT){
+ assert.deepEqual(tiktok.variants.map(v=>v.source),['Google Play','GitHub']);
+ assert.equal(tiktok.name,terraT.name);
+ assert.ok(terraT.summary);
+ assert.equal(tiktok.summary,terraT.summary);
+ assert.ok(!tiktok.variants[0].apk && !tiktok.variants[0].signer);
+ for(const field of ['apk','code','sha256','signer'])assert.equal(tiktok.variants[1][field],terraT[field]);
+}
 const local=added.find(a=>a.id==='ru.terra.local'), build=local.variants.find(v=>v.source==='GitHub');
 for(const a of data.apps){
  assert.ok(a.name && a.variants.length);
@@ -70,7 +80,25 @@ for(const a of data.apps){
  await fill('org.telegram.messenger');await click('Telegram');await click('Получить через Terra Store');
  assert.deepEqual(await last(),['play','org.telegram.messenger','Google Play']);
  await click('Aurora Store');assert.equal((await last())[0],'aurora');
- await click('Назад');await fill('Minecraft');await shot('search');
+ await click('Назад');
+ if(terraT){
+  await fill(tiktok.id);await click(tiktok.name);
+  const selected=()=>page.locator('[data-act=variant][aria-pressed=true]').getAttribute('data-val');
+  assert.equal(await selected(),'Google Play');
+  assert.equal(await page.locator('.summary').textContent(),terraT.summary);
+  await click('GitHub');
+  assert.equal(await selected(),'GitHub');
+  assert.equal(await page.locator('[data-act=install]').count(),1);
+  await page.evaluate(({id,code,signer})=>{
+   window.terraEvent('installed',JSON.stringify({[id]:Math.max(1,code-1)}));
+   window.terraEvent('signers',JSON.stringify({[id]:(signer[0]==='0'?'1':'0')+signer.slice(1)}));
+  },terraT);
+  assert.equal(await page.getByText('Установленная версия подписана другим ключом.',{exact:false}).count(),1);
+  assert.equal(await page.locator('[data-act=install]').count(),0);
+  await page.evaluate(()=>{window.terraEvent('installed','{}');window.terraEvent('signers','{}');});
+  await click('Назад');
+ }
+ await fill('Minecraft');await shot('search');
  await click('Искать в Google Play');assert.equal((await last())[0],'search');
  await click('Очистить');await click('Игры');await shot('games');await click('Источники');await shot('sources');
  await click('Google Play');await click('Главная');await fill('org.telegram.messenger');assert.equal(await page.locator('.entry').count(),0);

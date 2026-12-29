@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "revision": 1798573885,
+  "revision": 1798577639,
   "unique": 10032,
-  "direct": 5978,
+  "direct": 5979,
   "sources": {
     "F-Droid": 5140,
     "IzzyOnDroid": 1270,
     "Guardian Project": 13,
     "Google Play": 4069,
-    "GitHub": 32
+    "GitHub": 33
   }
 }

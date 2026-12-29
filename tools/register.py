@@ -3,6 +3,7 @@
 """Register verified Android builds in the Terra GitHub channel before signing the index."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -21,6 +22,20 @@ REPO = OWNER + '/cool-android-repo'
 HOST = 'https://github.com/' + REPO
 
 
+def _check_archive_entry(apk, entry):
+    # google-api-client 1.34.0 ships 70 public trust anchors. Pin both the
+    # exact resource and its content from Maven Central, never a .p12 suffix.
+    if entry.filename in ('assets/s-google/google.p12',
+                          'com/google/api/client/googleapis/google.p12'):
+        if (entry.file_size == 76476 and
+                hashlib.sha256(apk.read(entry)).hexdigest() ==
+                'c98fba5f11f2f078ddf798fac0dcffa7e4a0ba1a9848e3e23f14210a506e827c'):
+            return
+    if re.search(r'\.(p12|pfx|keystore|jks|key)$|(?:^|/)(?:password\.txt|\.env)$',
+                 entry.filename, re.I):
+        raise ValueError(f'Check APK for embedded key material before publication: {entry.filename}')
+
+
 def item_for(path, *, ref=None, large=False, link=None, page=None,
              name=None, summary=None, category=None, updated=None):
     """Use immutable apks-branch commit links or an existing public GitHub release."""
@@ -28,9 +43,8 @@ def item_for(path, *, ref=None, large=False, link=None, page=None,
     if path.suffix != '.apk' or not re.fullmatch(r'[\w.+-]+', path.name, re.ASCII):
         raise ValueError(f'Use a simple public APK filename: {path.name}')
     with zipfile.ZipFile(path) as apk:
-        if any(re.search(r'\.(p12|pfx|keystore|jks|key)$|/(?:password\.txt|\.env)$', n, re.I)
-               for n in apk.namelist()):
-            raise ValueError(f'Check APK for embedded key material before publication: {path.name}')
+        for entry in apk.infolist():
+            _check_archive_entry(apk, entry)
     fields = inspect_apk(path)
     if ref:
         if not re.fullmatch('[a-f0-9]{40}', ref) or link or page:
