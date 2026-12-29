@@ -82,19 +82,25 @@ for(const a of data.apps){
  await click('Aurora Store');assert.equal((await last())[0],'aurora');
  await click('Назад');
  if(terraT){
-  await fill(tiktok.id);await click(tiktok.name);
+  await fill('TerraT');await click(tiktok.name);
   const selected=()=>page.locator('[data-act=variant][aria-pressed=true]').getAttribute('data-val');
   assert.equal(await selected(),'Google Play');
   assert.equal(await page.locator('.summary').textContent(),terraT.summary);
   await click('GitHub');
   assert.equal(await selected(),'GitHub');
   assert.equal(await page.locator('[data-act=install]').count(),1);
+  await shot('terrat');
+  await click('Скачать');
+  assert.deepEqual(await last(),['download',tiktok.id,'GitHub']);
+  await page.evaluate(id=>window.terraEvent('progress',id+'|cancel'),tiktok.id);
   await page.evaluate(({id,code,signer})=>{
    window.terraEvent('installed',JSON.stringify({[id]:Math.max(1,code-1)}));
    window.terraEvent('signers',JSON.stringify({[id]:(signer[0]==='0'?'1':'0')+signer.slice(1)}));
   },terraT);
   assert.equal(await page.getByText('Установленная версия подписана другим ключом.',{exact:false}).count(),1);
   assert.equal(await page.locator('[data-act=install]').count(),0);
+  await page.evaluate(({id,signer})=>window.terraEvent('signers',JSON.stringify({[id]:signer})),terraT);
+  assert.equal(await page.getByRole('button',{name:'Обновить',exact:true}).count(),1);
   await page.evaluate(()=>{window.terraEvent('installed','{}');window.terraEvent('signers','{}');});
   await click('Назад');
  }
