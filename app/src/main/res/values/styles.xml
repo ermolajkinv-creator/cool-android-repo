@@ -1,0 +1,11 @@
+<resources>
+    <style name="Store" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FAFAFE</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:statusBarColor">#FAFAFE</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#6246EB</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

@@ -1,0 +1,71 @@
+// UI tests with the actual bundled catalog, no Android data or network requests.
+const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict'),zlib=require('zlib');
+const path='app/src/main/assets/';
+const bytes=zlib.gunzipSync(fs.readFileSync('catalog/terra.json.gz'));
+const data=JSON.parse(bytes);
+assert.equal(data.apps.length,new Set(data.apps.map(a=>a.id)).size);
+assert.equal(data.apps.length,10000);
+for(const a of data.apps){
+ assert.ok(a.name && a.variants.length);
+ for(const v of a.variants){
+  assert.match(v.url,/^https:\/\//);
+  if(v.source==='Google Play'){assert.equal(v.url.split('?id=')[1],a.id);continue;}
+  assert.match(v.apk,/^https:\/\//);assert.match(v.sha256,/^[a-f0-9]{64}$/);assert.match(v.signer,/^[a-f0-9]{64}$/);
+ }
+}
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--disable-dev-shm-usage','--no-sandbox']});
+ try{
+ const page=await browser.newPage({viewport:{width:392,height:836},isMobile:true,hasTouch:true,locale:'ru-RU'});
+ page.setDefaultTimeout(4800);
+ let errors=[];
+ page.on('pageerror',err=>errors.push(err.message));
+ page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('Failed to load resource'))console.log(m.text())});
+ await page.addInitScript(()=>{window.calls=[];window.Terra={sdk:()=>35,abis:()=>'arm64-v8a',installed:()=>'{}',signers:()=>'{}',play:()=>true,request:(...args)=>window.calls.push(args)};});
+ await page.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(u.host!=='appassets.androidplatform.net')return r.abort();
+  if(u.pathname==='/catalog')return r.fulfill({contentType:'application/json',body:bytes});
+  return r.fulfill({path:path+u.pathname.slice(1)});
+ });
+ const click=label=>page.getByRole('button',{name:label,exact:true}).first().click();
+ const shot=async n=>{if(process.env.SHOTS){await page.locator('#toast').evaluate(el=>el.hidden=true);await page.screenshot({path:process.env.SHOTS+'/'+n+'.png'});}};
+ const home=()=>page.getByText('Рекомендуем').first().waitFor();
+ const fill=async v=>{await page.locator('#query').fill(v);await page.waitForTimeout(240);};
+ const last=async()=>await page.evaluate(()=>window.calls.at(-1));
+ await page.goto('https://appassets.androidplatform.net/index.html');
+ await home();assert.equal(await page.evaluate(()=>new Set(apps.map(a=>a.id)).size===apps.length),true);await page.waitForTimeout(200);await shot('home');
+ for(const width of [320,360,392,455,650,760,902]){
+  await page.setViewportSize({width,height:836});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+  if(width===760)await shot('fold');
+ }
+ await page.setViewportSize({width:392,height:836});
+ await click('Aurora Store');await shot('app');
+ await click('В избранное');await click('IzzyOnDroid');await click('Скачать');
+ assert.deepEqual(await last(),['download','com.aurora.store','IzzyOnDroid']);
+ await page.evaluate(()=>window.terraEvent('progress','com.aurora.store|45'));
+ await click('Отменить загрузку');assert.equal((await last())[0],'cancel');
+ await page.evaluate(()=>window.terraEvent('progress','com.aurora.store|cancel'));
+ await click('Назад');await click('Мои');await click('Aurora Store');
+ await page.reload();await home();await click('Избранное');await click('Aurora Store');
+ await click('Убрать из избранного');await click('Назад');await click('Главная');
+ await fill('org.telegram.messenger');await click('Telegram');await click('Получить через Terra Store');
+ assert.deepEqual(await last(),['play','org.telegram.messenger','Google Play']);
+ await click('Aurora Store');assert.equal((await last())[0],'aurora');
+ await click('Назад');await fill('Minecraft');await shot('search');
+ await click('Искать в Google Play');assert.equal((await last())[0],'search');
+ await click('Очистить');await click('Игры');await shot('games');await click('Источники');await shot('sources');
+ await click('Google Play');await click('Главная');await fill('org.telegram.messenger');assert.equal(await page.locator('.entry').count(),0);
+ await click('Источники');await click('Google Play');await click('Обновить каталог');assert.equal((await last())[0],'refresh');
+ await page.evaluate(()=>window.terraEvent('updated','same'));await click('Главная');
+ await click('Наблюдай за звёздами и спутниками');await click('Sky Map');await click('Назад');await click('Назад');
+ await click('Все приложения');await click('Безопасность');assert.ok(await page.locator('.entry').count()>0);
+ await click('Мои');await click('Обновления');
+ await page.evaluate(()=>{window.terraEvent('installed','{"com.aurora.store":1}');window.terraEvent('signers','{"com.aurora.store":"wrong"}');});
+ assert.equal(await page.locator('.entry').count(),0);
+ await page.evaluate(()=>window.terraEvent('signers','{}'));await click('Aurora Store');
+ await page.emulateMedia({colorScheme:'dark'});await shot('dark');
+ assert.deepEqual(errors,[]);console.log('PASS 10,000 rows, 7 widths, app details, saved favourites, Play, source filters, compatibility, download, updates, games, collections.');
+ } finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});
