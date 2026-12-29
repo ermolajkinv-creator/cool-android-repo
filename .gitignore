@@ -1,0 +1,11 @@
+build/
+*.p12
+*.jks
+*.keystore
+*.key
+*.idsig
+.env
+local.properties
+*.pass
+__pycache__/
+.idea/

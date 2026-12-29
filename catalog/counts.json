@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "revision": 1798571724,
+  "unique": 10000,
+  "direct": 5946,
+  "sources": {
+    "F-Droid": 5140,
+    "IzzyOnDroid": 1270,
+    "Guardian Project": 13,
+    "Google Play": 4069
+  }
+}
