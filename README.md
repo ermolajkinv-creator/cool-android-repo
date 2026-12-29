@@ -2,11 +2,14 @@
 
 Магазин приложений и игр для Android 8.0 и новее. Внутри есть поиск по названию и имени пакета, подборки, избранное, загрузки и выбор источника для каждого приложения.
 
-**[Скачать Terra Store 1.0.0 для Android · 12 МБ](https://raw.githubusercontent.com/ermolajkinv-creator/cool-android-repo/main/downloads/TerraStore-1.0.0.apk)** · [SHA-256](downloads/SHA256SUMS) · [Релизы](https://github.com/ermolajkinv-creator/cool-android-repo/releases)
+**[Скачать Terra Store 1.1.0 для Android · 12 МБ](https://raw.githubusercontent.com/ermolajkinv-creator/cool-android-repo/main/downloads/TerraStore-1.1.0.apk)** · [SHA-256](downloads/SHA256SUMS) · [Релизы](https://github.com/ermolajkinv-creator/cool-android-repo/releases)
+
+В подборке **Вселенная Terra** собраны TerraOne Chess, TerraEmu, Rustfish, SUDO и другие [приложения автора](catalog/GITHUB.md). Обычная TerraOne и Preview устанавливаются отдельно. В карточке обычной версии есть ссылки на инструменты для обновления до 1.32.0.
 
 <p>
-  <img src="docs/home.png" alt="Главная страница Terra Store на Android 10" width="300">
-  <img src="docs/aurora.png" alt="Выбор источника в карточке Aurora Store" width="300">
+  <img src="docs/terra.png" alt="Главная страница и подборка приложений Terra" width="255">
+  <img src="docs/chess.png" alt="TerraOne Chess и сборщик патчей" width="255">
+  <img src="docs/updates.png" alt="Обновление приложения из GitHub" width="255">
 </p>
 
 ## Как пользоваться
@@ -14,11 +17,12 @@
 1. Открой скачанный APK. Если Android спросит разрешение на установку, выдай его приложению, из которого открываешь файл.
 2. Найди игру или приложение. В карточке выбери источник. Варианты из разных репозиториев могут отличаться версией и подписью.
 3. Нажми «Скачать». При первой установке из Terra Store разреши ему устанавливать приложения. Android попросит подтвердить установку.
-4. Для проверки новых версий открой **Источники → Обновить каталог**, затем **Мои → Обновления**. Там видны доступные обновления из открытых репозиториев для приложений с подходящей подписью, которые Android показывает магазину.
+4. Открой **Мои → Обновления**. Магазин проверит подписанный каталог и те приложения, которые ему видны в Android. Нажми «Обновить» у нужного приложения. При несовпадении ключа или несовместимости устройства обновление не предлагается.
+5. Если соединение прервётся, нажми кнопку загрузки ещё раз. При сохранении временного файла и поддержке диапазонов сервером скачивание продолжится с места остановки.
 
 ## Каталог
 
-[Общий индекс](catalog/terra.json.gz) содержит **10 000 уникальных пакетов**. Поиск по ним работает и без интернета. Сеть нужна для части значков, обновления каталога, онлайн-поиска и скачивания. В репозитории хранятся карточки и ссылки. Сами приложения скачиваются с серверов источников.
+[Общий индекс](catalog/terra.json.gz) содержит **10 032 уникальных пакета**. Встроенный снимок содержит 10 000 приложений из четырёх источников и ещё 31 приложение с GitHub. После синхронизации появляется и карточка самого магазина. Поиск по ним работает и без интернета. Сеть нужна для части значков, обновления каталога, онлайн-поиска и скачивания. В репозитории хранятся карточки и ссылки. APK поставляются серверами источников или из [ветки apks](https://github.com/ermolajkinv-creator/cool-android-repo/tree/apks).
 
 | Источник | Карточки |
 | --- | ---: |
@@ -26,8 +30,9 @@
 | IzzyOnDroid | 1 270 |
 | Guardian Project | 13 |
 | Google Play | 4 069 |
+| [GitHub](catalog/GITHUB.md) | 32 |
 
-У 5 946 пакетов есть APK в открытых репозиториях. Один пакет может быть сразу в нескольких источниках. У 15 из этих пакетов есть и вариант Google Play. [Счётчики](catalog/counts.json) обновляются при сборке.
+Для 5 946 пакетов доступны APK в трёх каталогах F-Droid, ещё для 32 — на GitHub. Один пакет может быть сразу в нескольких источниках. У 15 из этих пакетов есть и вариант Google Play. [Счётчики](catalog/counts.json) обновляются при сборке.
 
 ### Google Play
 
@@ -51,7 +56,7 @@
 
 ### Как обновить данные
 
-В форке поменяй адрес каталога в [Index.java](app/src/main/java/dev/terra/store/Index.java). Для обновления снимков следуй инструкциям для [F-Droid, IzzyOnDroid и Guardian Project](catalog/FDROID.md) и [Google Play](catalog/PLAY.md). Затем собери и подпиши общий каталог тем же ключом, что и APK.
+В форке поменяй адрес каталога в [Index.java](app/src/main/java/dev/terra/store/Index.java). Для обновления снимков следуй инструкциям для [F-Droid, IzzyOnDroid и Guardian Project](catalog/FDROID.md) и [Google Play](catalog/PLAY.md). Для обновления приложений автора используй [инструкцию для GitHub](catalog/GITHUB.md). Затем собери и подпиши общий каталог тем же ключом, что и APK.
 
 ```bash
 python3 tools/merge.py 10000
@@ -63,6 +68,8 @@ java tools/SignIndex.java
 ### Тесты
 
 ```bash
+python3 tools/test_github_apk.py
+python3 tools/test_register.py
 python3 tools/test_fdroid.py
 python3 tools/test_play.py
 bash play/tests/run.sh

@@ -2,9 +2,9 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const root=$('store'),dock=$('dock'),native=window.Terra;
-const PLAY='Google Play',FD='F-Droid',IZ='IzzyOnDroid',GP='Guardian Project';
-const all='Все',names=[all,PLAY,FD,IZ,GP];
-const colors={[FD]:'#76b742',[IZ]:'#fe9948',[GP]:'#7556ed',[PLAY]:'#17b7a3'};
+const GH='GitHub', PLAY='Google Play',FD='F-Droid',IZ='IzzyOnDroid',GP='Guardian Project';
+const all='Все',names=[all,GH,PLAY,FD,IZ,GP];
+const colors={[GH]:'#7250e9',[FD]:'#76b742',[IZ]:'#fe9948',[GP]:'#7556ed',[PLAY]:'#17b7a3'};
 const paths={
  home:'M3 10 12 3l9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z',
  games:'M3 9Q4 5 8 6h8q4-1 5 3l1 7q0 5-4 3l-3-3H9l-3 3q-4 2-4-3ZM8 9v4m-2-2h4m5 1h.1m2.8-2h.1',
@@ -34,18 +34,19 @@ function btn(act,label,content,cls='',extra=''){
 function read(k){try{return JSON.parse(localStorage.getItem('terra.'+k))||[];}catch(e){return [];}}
 function persist(k,ids){try{localStorage.setItem('terra.'+k,JSON.stringify(ids));}catch(e){show('Сохранение недоступно');}}
 const fav=new Set(read('fav')),disabled=new Set(read('off'));
-let data,apps,byId,installed={},verified={},checking=false,results=[],shown=0,toastTimer,waitSearch;
+let data,apps,byId,installed={},verified={},versions={},checking=false,results=[],shown=0,toastTimer,waitSearch;
 const transfers=new Map(),historyViews=[];
 const sdk=native?native.sdk():35,abis=native?native.abis().split(','):['arm64-v8a','armeabi-v7a'];
 const directPlay=native&&native.play();
 const heroes=[
  ['Космос<br>в кармане','Наблюдай за звёздами и спутниками','com.google.android.stardroid com.rtbishop.look4sat com.jacquesb.planetario_a com.vayunmathur.astronomy'],
  ['На своей<br>волне','Плееры, радио и подкасты','de.danoeh.antennapod org.akanework.gramophone org.videolan.vlc com.poupa.vinylmusicplayer com.github.libretube'],
- ['Игры<br>в дорогу','Стратегии, головоломки и приключения','com.shatteredpixel.shatteredpixeldungeon io.anuke.mindustry com.unciv.app org.supertuxkart.stk org.andstatus.game2048 com.bagaturchess']
+ ['Игры<br>в дорогу','Стратегии, головоломки и приключения','com.shatteredpixel.shatteredpixeldungeon io.anuke.mindustry com.unciv.app org.supertuxkart.stk org.andstatus.game2048 com.bagaturchess'],
+ ['Вселенная<br>Terra','Все приложения автора на GitHub','']
 ];
 const curated='com.aurora.store org.breezyweather org.schabi.newpipe org.videolan.vlc de.danoeh.antennapod org.telegram.messenger org.fossify.gallery com.termux com.google.android.youtube org.wikipedia net.osmand.plus org.fdroid.fdroid org.kde.kdeconnect_tp com.discord com.whatsapp com.unciv.app org.mozilla.fennec_fdroid org.thoughtcrime.securesms com.nextcloud.client com.google.android.stardroid';
 const tabs=[['home','Главная'],['games','Игры'],['library','Мои'],['layers','Источники']];
-function initial(tab='home'){return {tab,view:'feed',source:all,hero:tab==='games'?2:0,lib:'Избранное',q:'',cat:'Все',order:0};}
+function initial(tab='home'){return {tab,view:'feed',source:all,hero:tab==='games'?2:3,lib:'Избранное',q:'',cat:'Все',order:0};}
 let state=initial();
 function show(s){
  clearTimeout(toastTimer);$('toast').hidden=false;$('toast').textContent=s;
@@ -84,14 +85,15 @@ function compatible(v){
  return (!v.minSdk||sdk>=v.minSdk)&&(!v.maxSdk||sdk<=v.maxSdk)&&(!v.abi||v.abi.split(',').some(t=>abis.includes(t)))&&
  !(v.targetSdk&&((sdk>=35&&v.targetSdk<24)||(sdk===34&&v.targetSdk<23)));
 }
-function update(a,v){return installed[a.id]&&v.apk&&compatible(v)&&v.code>installed[a.id]&&(!verified[a.id]||verified[a.id]===v.signer);}
+function update(a,v){return installed[a.id]&&v.apk&&compatible(v)&&v.code>installed[a.id]&&verified[a.id]===v.signer;}
 function preferred(a,src){
  const vs=a.variants.filter(v=>allowed(v,src));
  return vs.filter(v=>update(a,v)).sort((a,b)=>b.code-a.code)[0]||vs.find(compatible)||vs[0]||a.variants[0];
 }
 function mark(a){
  const letter=Array.from(a.name)[0]||'T',hue=Array.from(a.id).reduce((n,c)=>n+c.charCodeAt(0),0)%360;
- const image=window.icons[a.id]||a.icon,src=image&&(window.icons[a.id]||image.startsWith('https://'))?'<img loading="lazy" decoding="async" alt="" src="'+esc(image)+'">':'';
+ const local=a.id==='dev.terra.store'?'logo.svg':window.icons[a.id];
+ const image=local||a.icon,src=image&&(local||image.startsWith('https://'))?'<img loading="lazy" decoding="async" alt="" src="'+esc(image)+'">':'';
  return '<div class="mark" style="--art:linear-gradient(145deg,hsl('+hue+',65%,62%),hsl('+((hue+38)%360)+',58%,38%))">'+esc(letter.toUpperCase())+src+'</div>';
 }
 document.addEventListener('load',e=>{if(e.target.tagName==='IMG')e.target.classList.add('loaded');},true);
@@ -99,12 +101,13 @@ function bullet(s){return '<span class="bullet" style="--dot:'+colors[s]+'"></sp
 function label(a,v){
  if(transfers.has(a.id))return transfers.get(a.id);
  if(update(a,v))return 'Обновить';
- if(installed[a.id])return 'Открыть';
+ if(installed[a.id])return a.id==='dev.terra.store'?'Подробнее':'Открыть';
  return !compatible(v)?'Подробнее':v.apk?'Скачать':'В Play';
 }
 function row(a){
  const v=preferred(a,state.source);
- const extra=v.bytes?' · '+size(v.bytes):' · '+a.group;
+ const extra=update(a,v)?' · '+(versions[a.id]||'#'+installed[a.id])+' → '+v.version:
+   v.source===GH?' · '+v.version+' · '+size(v.bytes):v.bytes?' · '+size(v.bytes):' · '+a.group;
  return '<div class="entry" data-id="'+esc(a.id)+'">'+btn('detail',a.name,mark(a)+'<div class="meta"><b>'+esc(a.name)+'</b><small>'+esc(v.source+extra)+'</small></div>','open')+
  btn('get',label(a,v)+' '+a.name,esc(label(a,v)),'acquire')+'</div>';
 }
@@ -129,8 +132,10 @@ function rail(items,key,current){
 }
 function promo(){
  const h=heroes[state.hero];
- return btn('collection',h[1],'<span class="kicker">'+ico('sparkle',15)+'Подборка</span><h2>'+h[0]+'</h2><span class="cta">Смотреть '+ico('arrow',15)+'</span>','hero alt'+state.hero)+
- (state.tab==='games'?'':'<div class="dots">'+heroes.map((h,i)=>btn('slide',h[1],'',state.hero===i?'sel':'','data-val="'+i+'"')).join('')+'</div>');
+ const personal=state.hero===3;
+ const tiles=personal?'<span class="tiles">'+ranked(h[2]).slice(0,3).map(mark).join('')+'</span>':'';
+ return btn('collection',h[1],'<span class="kicker">'+ico('sparkle',15)+(personal?'GitHub':'Подборка')+'</span><h2>'+h[0]+'</h2><span class="cta">Смотреть '+ico('arrow',15)+'</span>'+tiles,'hero alt'+state.hero)+
+ (state.tab==='games'?'':'<div class="dots">'+heroes.map((h,i)=>i===3&&(disabled.has(GH)||!h[2])?'':btn('slide',h[1],'',state.hero===i?'sel':'','data-val="'+i+'"')).join('')+'</div>');
 }
 function empty(icon,title,note){return '<div class="empty">'+ico(icon,34)+'<b>'+esc(title)+'</b><p>'+esc(note)+'</p></div>';}
 const orderLabels=['Рекомендуем','А — Я','По дате обновления','Сначала лёгкие'];
@@ -175,8 +180,12 @@ function listing(n){
  if(state.view==='feed'&&!state.q&&state.tab!=='library')right=btn('browse','Все приложения','Все'+ico('next',16),'link');
  if(state.view==='browse')right=btn('sort','Сортировка',ico('list',22),'square');
  let out=section(title,right);
- if(state.q&&!disabled.has(PLAY))out+=btn('online','Искать в Google Play',ico('search',18)+'Искать в Google Play','btn light');
- if(!results.length){
+ if(state.tab==='library'&&state.lib==='Обновления'){
+  out+='<p class="note">'+(checking?'Проверяем подписанный каталог…':'Обновления из GitHub и открытых репозиториев. Показываем только совместимые версии с той же подписью.')+'</p>'+
+   btn('rescan','Проверить обновления',ico('refresh',18)+(checking?'Проверяем…':'Проверить обновления'),'btn light',checking?'disabled':'');
+ }
+ if(state.q&&!disabled.has(PLAY)&&(state.source===all||state.source===PLAY)&&state.tab!=='library')out+=btn('online','Искать в Google Play',ico('search',18)+'Искать в Google Play','btn light');
+ if(!results.length&&!(checking&&state.tab==='library'&&state.lib==='Обновления')){
   const favorite=state.tab==='library'&&state.lib==='Избранное';
   out+=empty(favorite?'heart':'search',favorite?'Пока пусто':state.lib==='Обновления'&&state.tab==='library'?'Обновлений не найдено':'Здесь пока пусто',
   favorite?'Открой карточку и нажми на сердце.':state.q?'Попробуй другое название или идентификатор пакета.':state.tab==='library'?'Здесь появятся приложения из доступных источников.':'Попробуй другой фильтр.');
@@ -186,6 +195,7 @@ function listing(n){
 }
 function searchArea(n){
  const isLib=state.tab==='library';
+ if(state.hero===3 && (disabled.has(GH)||!heroes[3][2]))state.hero=0;
  const browse=state.view==='browse';
  $('body').innerHTML=(!isLib&&!browse&&!state.q?'<div id="promo">'+promo()+'</div>':'')+
  (isLib?rail(['Избранное','На устройстве','Обновления','Загрузки'],'lib',state.lib):rail(names.filter(x=>!disabled.has(x)),'source',state.source))+
@@ -206,14 +216,16 @@ function fact(k,v,cls=''){
 }
 function detail(){
  const a=byId.get(state.id),v=a.variants.find(x=>x.source===state.variant)||preferred(a,state.source);
- const conflict=verified[a.id]&&v.signer&&v.signer!==verified[a.id];
+ const conflict=installed[a.id]&&v.signer&&v.signer!==verified[a.id];
  let control='';
  if(transfers.has(a.id)){
   control=btn('cancel','Отменить загрузку',ico('close',18)+esc(transfers.get(a.id))+' · Отменить','btn light');
  }else if(!compatible(v)){
   control='<p class="note">Эта сборка не подходит для твоей версии Android или процессора. Проверь другие источники.</p>';
  }else if(conflict){
-  control='<p class="note">Установленная версия подписана другим ключом. Выбери источник с совпадающей подписью, чтобы сохранить данные.</p>';
+  control='<p class="note">'+(verified[a.id]?'Установленная версия подписана другим ключом. Выбери источник с совпадающей подписью, чтобы сохранить данные.':'Не удалось проверить подпись установленной версии. Обновление недоступно.')+'</p>';
+ }else if(a.id==='dev.terra.store'&&installed[a.id]&&!update(a,v)){
+  control='<p class="note">Установлена актуальная версия Terra Store.</p>';
  }else if(installed[a.id]&&!update(a,v)){
   control=btn('launch','Открыть приложение','Открыть приложение','btn');
  }else if(v.apk){
@@ -224,6 +236,14 @@ function detail(){
  }
  const alt=v.apk?btn('website','Страница источника',ico('external',18)+'Страница источника','btn outline'):
   '<div class="tools">'+btn('market','Google Play',ico('external')+'Google Play','btn light')+btn('aurora','Aurora Store',ico('external')+'Aurora Store','btn light')+'</div>';
+ if(v.source===GH&&installed[a.id]){
+  const current=versions[a.id]||'#'+installed[a.id];
+  control='<div class="builds">'+ico('box',17)+'<span>Установлена '+esc(current)+(update(a,v)?' → '+esc(v.version):'')+'</span></div>'+control;
+ }
+ if(a.id==='dev.wintr.suite.rustschool' && v.source===GH && (!installed[a.id]||installed[a.id]<37)){
+  const tools=ranked('ru.terra.local dev.wintr.patcher.v2').filter(t=>sources(t).length);
+  control+=tools.length?section('Обновление до 1.32.0')+'<div class="grid">'+tools.map(row).join('')+'</div>':'';
+ }
  const explain=v.apk?'Сверяем SHA-256, имя пакета, версию и сертификат. Установку подтверждаешь в Android.':directPlay?'Прямая загрузка доступна для поддерживаемых бесплатных приложений через библиотеку Aurora. Для покупок и остальных версий открой Google Play.':'Открой приложение в Google Play или установленном Aurora Store.';
  const when=v.updated?new Date(v.updated).toLocaleDateString('ru-RU'):'';
 
@@ -235,18 +255,18 @@ function detail(){
  '<div class="box">'+sources(a).map(opt=>btn('variant',opt.source,
  '<span class="square">'+bullet(opt.source)+'</span><div class="meta"><b>'+esc(opt.source)+'</b><small>'+esc(opt.apk?opt.version+' · '+size(opt.bytes):'Выбор версии в Google Play')+'</small></div>'+ico(opt===v?'checked':'empty'),
  'choice','data-val="'+esc(opt.source)+'" aria-pressed="'+(opt===v)+'"')).join('')+'</div>'+
- section('О приложении')+'<div class="box facts">'+fact('Пакет',a.id)+fact('Версия',v.version)+fact('Обновлено',when)+fact('Минимальный API',v.minSdk)+fact('Процессор',v.abi)+fact('Лицензия',v.license)+fact('SHA-256 файла',v.sha256,'code')+fact('Сертификат APK',v.signer,'code')+'</div>';
+ section('О приложении')+'<div class="box facts">'+fact('Пакет',a.id)+fact('Версия',v.version)+fact('Код версии',v.code)+fact('Обновлено',when)+fact('Минимальный API',v.minSdk)+fact('Процессор',v.abi)+fact('Лицензия',v.license)+fact('SHA-256 файла',v.sha256,'code')+fact('Сертификат APK',v.signer,'code')+'</div>';
 }
 function repos(){
  root.innerHTML=head('Источники')+'<div class="box"><h2>'+number(apps.length)+' приложений</h2><p class="note">Подписанный каталог от '+new Date(data.revision*1000).toLocaleDateString('ru-RU')+'. Если пакет есть в двух магазинах, его варианты собраны в одной карточке.</p>'+
  btn('refresh','Обновить каталог',ico('refresh',20)+(checking?'Проверяем…':'Обновить каталог'),'btn',checking?'disabled':'')+'</div>'+
  section('Показывать в каталоге')+
  '<div class="box">'+names.slice(1).map(s=>btn('toggle',s,
- '<div class="square">'+bullet(s)+'</div><div class="meta"><b>'+s+'</b><small>'+number(data.sources[s])+' · '+(s===PLAY?'Google и Aurora':'APK из репозитория')+'</small></div>'+
+ '<div class="square">'+bullet(s)+'</div><div class="meta"><b>'+s+'</b><small>'+number(data.sources[s]||0)+' · '+(s===PLAY?'Google и Aurora':s===GH?'Приложения автора':'APK из репозитория')+'</small></div>'+
  '<span style="color:var('+(disabled.has(s)?'--muted':'--accent')+')">'+ico(disabled.has(s)?'empty':'checked',24)+'</span>','choice','data-val="'+s+'" aria-pressed="'+!disabled.has(s)+'"')).join('')+'</div>'+
  '<p class="note">Поиск по каталогу работает без интернета. Значки могут загружаться с серверов источников. Список установленных приложений остаётся на устройстве.</p>'+
  btn('github','Исходный код на GitHub',ico('external',18)+'Репозиторий на GitHub','btn outline')+
- '<p class="note">Terra Store 1.0.0 · GPLv3+<br>Независимый клиент. Доступность приложений в Google Play зависит от страны и устройства.</p>';
+ '<p class="note">Terra Store 1.1.0 · GPLv3+<br>Независимый клиент. Доступность приложений в Google Play зависит от страны и устройства.</p>';
 }
 function render(y=0,n=24){
  clearTimeout(waitSearch);drawDock();
@@ -277,6 +297,7 @@ window.goBack=function(){
 };
 function slide(i){
  state.hero=(i+heroes.length)%heroes.length;
+ if(state.hero===3&&(disabled.has(GH)||!heroes[3][2]))state.hero=i<0?2:0;
  if($('promo'))$('promo').innerHTML=promo();else render();
 }
 let startX=0,startY=0;
@@ -302,6 +323,14 @@ function setTransfer(id,statusText){
  }
 }
 window.actionLabel=a=>label(a,preferred(a,state.source));
+function checkUpdates(){
+ if(checking)return;
+ checking=true;
+ if(state.tab==='layers')repos();
+ else if(state.lib==='Обновления')listing();
+ command('scan');
+ command('refresh');
+}
 function dispatch(b){
  const act=b.dataset.act,k=b.dataset.key,v=b.dataset.val;
  const row=b.closest('[data-id]'),id=row?row.dataset.id:state.id;
@@ -310,7 +339,9 @@ function dispatch(b){
  case 'tab':state=initial(k);historyViews.length=0;render();break;
  case 'bookmarks':case 'downloads':visit(Object.assign(initial('library'),{lib:act==='bookmarks'?'Избранное':'Загрузки'}));break;
  case 'back':goBack();break;
- case 'filter':state[k]=v;render();break;
+ case 'filter':state[k]=v;render();
+  if(k==='lib'&&v==='Обновления')checkUpdates();
+  break;
  case 'sort':state.order=(state.order+1)%orderLabels.length;show(orderLabels[state.order]);render();break;
  case 'slide':slide(Number(v));break;
  case 'collection': if(state.view!=='collection')visit({view:'collection',source:all});else $('listing').scrollIntoView();break;
@@ -321,7 +352,7 @@ function dispatch(b){
  case 'detail':choose(id);break;
  case 'get':{
   const selected=preferred(a,state.source);
-  if(!transfers.has(id)&&installed[id]&&!update(a,selected))command('open',id);
+  if(id!=='dev.terra.store'&&!transfers.has(id)&&installed[id]&&!update(a,selected))command('open',id);
   else choose(id);
   break;
  }
@@ -335,8 +366,7 @@ function dispatch(b){
  case 'launch':command('open',id);break;
  case 'play':case 'market':case 'aurora':case 'website':command(act,id,src);break;
  case 'github':command('github');break;
- case 'refresh':if(!checking){checking=true;repos();command('refresh');}break;
- case 'rescan':command('scan');show('Проверяем установленные приложения');break;
+ case 'refresh':case 'rescan':checkUpdates();break;
  case 'toggle':
   if(disabled.has(v))disabled.delete(v);
   else if(disabled.size<names.length-2)disabled.add(v);
@@ -367,6 +397,7 @@ window.addEventListener('scroll',()=>{
  }
 },{passive:true});
 window.terraEvent=function(name,value){
+ if(name==='versions'){versions=JSON.parse(value);return;}
  if(name==='installed'||name==='signers'){
   if(name==='installed')installed=JSON.parse(value);else verified=JSON.parse(value);
   if(!apps||document.activeElement===$('query'))return;
@@ -377,9 +408,10 @@ window.terraEvent=function(name,value){
  }
  if(name==='updated'){
   checking=false;
-  if(value==='new'){location.reload();return;}
+  if(value==='new'){init(true);return;}
   show(({same:'У тебя актуальный каталог',offline:'Не удалось скачать каталог. Сохранена текущая версия.',signature:'Подпись каталога не совпала. Обновление отклонено.'})[value]);
   if(state.tab==='layers')repos();
+  else if(state.tab==='library'&&state.view!=='detail')render(scrollY,shown);
  }
  if(name==='progress'){
   const [id,status]=value.split('|');
@@ -387,24 +419,29 @@ window.terraEvent=function(name,value){
   if(status==='verify'){setTransfer(id,'Проверка…');return;}
   if(status==='ready'){readDownloads.add(id);persist('downloads',Array.from(readDownloads));}
   setTransfer(id,'');
-  show(({ready:'APK проверен. Подтверди установку в Android.',cancel:'Загрузка отменена',unsafe:'Проверка APK не пройдена. Установка заблокирована.',different:'Установленная версия подписана другим ключом. Проверь источник.',space:'Недостаточно места для загрузки',error:'Ошибка загрузки. Проверь подключение или обнови каталог.'})[status]||'Попробуй ещё раз');
+  show(({retry:'Загрузка прервалась. Нажми «Скачать» ещё раз, чтобы продолжить.',current:'Уже установлена эта или более новая версия.',ready:'APK проверен. Подтверди установку в Android.',cancel:'Загрузка отменена',unsafe:'Проверка APK не пройдена. Установка заблокирована.',different:'Установленная версия подписана другим ключом. Проверь источник.',space:'Недостаточно места для загрузки',error:'Ошибка загрузки. Проверь подключение или обнови каталог.'})[status]||'Попробуй ещё раз');
   if(state.tab==='library'&&state.view!=='detail')render(scrollY,shown);
  }
 };
-async function init(){
+async function init(refreshed=false){
  try{
   const response=await fetch('/catalog',{cache:'no-store'});
   if(!response.ok)throw Error('catalog');
   data=await response.json();
   if(data.schema!==1||!data.apps.length)throw Error('schema');
-  if(native) {installed=JSON.parse(native.installed());verified=JSON.parse(native.signers());}
+  if(native) {versions=native.versions?JSON.parse(native.versions()):{};installed=JSON.parse(native.installed());verified=JSON.parse(native.signers());}
   byId=new Map();
   data.apps.forEach(a=>{
    byId.set(a.id,a);a.n=norm(a.name);a.pkg=norm(a.id);a.group=group(a);
    a.author=norm(a.variants.map(x=>x.author||'').join(' '));
    a.fresh=Math.max(...a.variants.map(v=>v.updated||0));a.weight=Math.min(...a.variants.map(v=>v.bytes||Infinity));
   });
-  const featured=Array.from(new Set(ranked(curated+' '+heroes[2][2])));
+  const github=data.apps.filter(a=>a.variants.some(v=>v.source===GH));
+  const order='dev.wintr.suite.rustschool dev.terra.emu games.afterbell.sudo dev.wintr.suite.rustschool.window com.localmind.chat.gpu dev.rustfish.chess ru.terra.local dev.wintr.patcher.v2'.split(' ');
+  const rank=a=>order.includes(a.id)?order.indexOf(a.id):999;
+  github.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name,'ru'));
+  heroes[3][2]=github.map(a=>a.id).join(' ');
+  const featured=Array.from(new Set(github.slice(0,3).concat(ranked(curated+' '+heroes[2][2]),github.slice(3))));
   const top=new Set(featured.map(a=>a.id));
   const rest=data.apps.filter(a=>!top.has(a.id));
   const play=rest.filter(a=>a.variants[0].source===PLAY);
@@ -413,7 +450,9 @@ async function init(){
   for(let i=0;i<Math.max(play.length,fd.length);i++){
    if(play[i])apps.push(play[i]);if(fd[i])apps.push(fd[i]);
   }
+  if(state.view==='detail'&&!byId.has(state.id))state=initial();
   render();
+  if(refreshed)show('Каталог обновлён');
  }catch(e){
   root.innerHTML='<div class="splash"><img src="logo.svg" alt=""><h2>Каталог недоступен</h2><button class="btn" id="retry">Повторить</button></div>';
   $('retry').onclick=()=>location.reload();

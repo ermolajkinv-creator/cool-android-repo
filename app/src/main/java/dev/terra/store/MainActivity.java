@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private File pending;
     private boolean foreground;
     private static final int PACKAGE_FLAGS=PackageManager.GET_SIGNATURES | (Build.VERSION.SDK_INT>=28 ? PackageManager.GET_SIGNING_CERTIFICATES : 0);
-    private volatile String devices="{}", certs="{}";
+    private volatile String devices="{}", certs="{}", versions="{}";
     private final Set<String> transfers=ConcurrentHashMap.newKeySet();
     private final Set<String> cancelled=ConcurrentHashMap.newKeySet();
     private boolean hasPlay;
@@ -108,15 +108,17 @@ public final class MainActivity extends Activity {
     }
     private void scan(){
         work.execute(()->{
-            JSONObject codes=new JSONObject(), keys=new JSONObject();
+            JSONObject codes=new JSONObject(), keys=new JSONObject(), names=new JSONObject();
             PackageManager pm=getPackageManager();
             for(PackageInfo p:pm.getInstalledPackages(PACKAGE_FLAGS)){
-                if (p.packageName.equals(getPackageName()))continue;
+                try {if(p.versionName!=null)names.put(p.packageName,p.versionName);}catch(JSONException ignore){}
                 try {codes.put(p.packageName,Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode);}catch(JSONException ignore){}
                 try {keys.put(p.packageName,fingerprint(p));}catch(Exception ignore){}
             }
             devices=codes.toString();
+            versions=names.toString();
             certs=keys.toString();
+            event("versions",versions);
             event("signers",certs);
             event("installed",devices);
         });
@@ -145,6 +147,7 @@ public final class MainActivity extends Activity {
         }
     }
     final class Bridge {
+        @JavascriptInterface public String versions(){return versions;}
         @JavascriptInterface public String signers(){return certs;}
         @JavascriptInterface public String installed(){return devices;}
         @JavascriptInterface public int sdk(){return Build.VERSION.SDK_INT;}
@@ -203,6 +206,7 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     private void download(String id,String source) {
         File part=null;
+        boolean retain=false;
         try {
             JSONObject app=index.lookup(id,source);
             String hash=app.getString("sha256");
@@ -211,29 +215,37 @@ public final class MainActivity extends Activity {
             File target=ApkProvider.file(this,hash+".apk");
             MessageDigest md=MessageDigest.getInstance("SHA-256");
             if(!target.exists()){
-                if(getCacheDir().getUsableSpace()<len+16*1024*1024)throw new IOException("space");
                 part=new File(getCacheDir(),hash+".part");
-                HttpURLConnection c=Index.connect(app.getString("apk"));
-                try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(part)){
-                    byte[] buf=new byte[65536];
-                    int n;long read=0,stamp=0;
-                    while((n=in.read(buf))!=-1) {
-                        if(cancelled.contains(id)||Thread.currentThread().isInterrupted())throw new InterruptedIOException("cancel");
-                        read+=n;
-                        if(read>len)throw new SecurityException();
-                        out.write(buf,0,n);
-                        long now=SystemClock.elapsedRealtime();
-                        if(now-stamp>250){progress(id,String.valueOf((int)(100*read/len)));stamp=now;}
-                    }
-                    if(read!=len)throw new SecurityException();
-                }finally{c.disconnect();}
+                long offset=part.length();
+                if(offset>len){part.delete();offset=0;}
+                if(getCacheDir().getUsableSpace()<len-offset+16*1024*1024)throw new IOException("space");
+                if(offset<len){
+                    HttpURLConnection c=Index.connect(app.getString("apk"),offset,len);
+                    boolean resume=c.getResponseCode()==206;
+                    try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(part,resume)){
+                        byte[] buf=new byte[65536];
+                        int n;long read=resume?offset:0,stamp=0;
+                        while((n=in.read(buf))!=-1) {
+                            if(cancelled.contains(id)||Thread.currentThread().isInterrupted())throw new InterruptedIOException("cancel");
+                            read+=n;
+                            if(read>len)throw new SecurityException();
+                            out.write(buf,0,n);
+                            long now=SystemClock.elapsedRealtime();
+                            if(now-stamp>250){progress(id,String.valueOf((int)(100*read/len)));stamp=now;}
+                        }
+                        if(read!=len)throw new EOFException();
+                    }finally{c.disconnect();}
+                }
             }
             progress(id,"verify");
             try(InputStream in=new FileInputStream(part==null?target:part)){
                 int n;byte[] buf=new byte[65536];
                 while((n=in.read(buf))!=-1)md.update(buf,0,n);
             }
-            if (!hash.equals(hex(md.digest())))throw new SecurityException();
+            if (!hash.equals(hex(md.digest()))){
+                if(part==null)target.delete();
+                throw new SecurityException();
+            }
             if(part!=null)Files.move(part.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING);
             PackageManager pm=getPackageManager();
             PackageInfo p=pm.getPackageArchiveInfo(target.getPath(),PACKAGE_FLAGS);
@@ -243,16 +255,19 @@ public final class MainActivity extends Activity {
             try{
                 PackageInfo local=pm.getPackageInfo(id,PACKAGE_FLAGS);
                 if(!cert.equals(fingerprint(local))){progress(id,"different");return;}
+                long current=Build.VERSION.SDK_INT>=28?local.getLongVersionCode():local.versionCode;
+                if(current>=app.getLong("code")){progress(id,"current");scan();return;}
             }catch(PackageManager.NameNotFoundException ignored){}
             if(cancelled.contains(id)) {progress(id,"cancel");return;}
             progress(id,"ready");
             runOnUiThread(()->{if(foreground&&!isDestroyed())install(target);});
         }catch(SecurityException ex){progress(id,"unsafe");}
         catch(Exception ex){
+            retain=ex instanceof IOException && !cancelled.contains(id) && part!=null && part.length()>0;
             if(!cancelled.contains(id))android.util.Log.w("Terra", "Download failed: "+ex.getClass().getSimpleName());
-            progress(id,cancelled.contains(id)?"cancel":"space".equals(ex.getMessage())?"space":"error");
+            progress(id,cancelled.contains(id)?"cancel":"space".equals(ex.getMessage())?"space":retain?"retry":"error");
         }finally{
-            if(part!=null)part.delete();
+            if(part!=null&&!retain)part.delete();
             cancelled.remove(id);
             transfers.remove(id);
         }

@@ -23,7 +23,7 @@ bash play/build.sh "$tmp"
 (cd "$tmp";zip -q -0 raw.apk classes*.dex)
 "$tools/zipalign" -f -p 4 "$tmp/raw.apk" "$out/unsigned.apk"
 if [[ -n "${TERRA_KEYSTORE:-}" ]];then
-  apk="$out/TerraStore-1.0.0.apk"
+  apk="$out/TerraStore-1.1.0.apk"
   "$tools/apksigner" sign --ks "$TERRA_KEYSTORE" --ks-pass "file:${TERRA_PASSWORD_FILE:?Specify private password file}" --out "$apk" "$out/unsigned.apk"
   "$tools/apksigner" verify --verbose --print-certs "$apk"
   "$tools/zipalign" -c 4 "$apk"

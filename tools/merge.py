@@ -14,7 +14,8 @@ valid_id = re.compile(r'[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+')
 hex64 = re.compile(r'[0-9a-f]{64}')
 
 def read(path):
-    with gzip.open(root / path, 'rt', encoding='utf8') as fp:
+    reader = gzip.open if path.endswith('.gz') else open
+    with reader(root / path, 'rt', encoding='utf8') as fp:
         for record in fp:
             row = json.loads(record)
             if not valid_id.fullmatch(row['id']) or not row.get('name'):
@@ -26,16 +27,18 @@ def read(path):
                 assert not row.get('apk')
             else:
                 assert row['apk'].startswith('https://') and hex64.fullmatch(row['sha256'])
+                if not hex64.fullmatch(row['signer']):
+                    raise ValueError('Missing signer')
                 assert int(row['bytes']) > 0 and int(row['code']) > 0
             yield row
 
 def main(goal):
     apps = {}
     counts = collections.Counter()
-    for path in ('fdroid.jsonl.gz','play.jsonl.gz'):
+    for path in ('fdroid.jsonl.gz','play.jsonl.gz','github.jsonl'):
         for item in read(path):
             pid = item.pop('id')
-            if len(apps) >= goal and pid not in apps:
+            if path != 'github.jsonl' and len(apps) >= goal and pid not in apps:
                 continue
             row = apps.setdefault(pid,dict(id=pid,variants=[]))
             for key in ('name','category','icon','summary'):
@@ -45,7 +48,8 @@ def main(goal):
             assert all(v['source'] != item['source'] for v in row['variants']), (pid,item['source'])
             row['variants'].append(item)
             counts[item['source']] += 1
-    rev = int(time.time())
+    last = root / 'counts.json'
+    rev = max(int(time.time()), (json.loads(last.read_text())['revision'] + 1 if last.exists() else 0))
     data = dict(schema=1, revision=rev, sources=counts, apps=list(apps.values()))
     payload = json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
     assert len(payload)<25_000_000

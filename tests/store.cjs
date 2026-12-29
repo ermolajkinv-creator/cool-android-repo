@@ -4,7 +4,11 @@ const path='app/src/main/assets/';
 const bytes=zlib.gunzipSync(fs.readFileSync('catalog/terra.json.gz'));
 const data=JSON.parse(bytes);
 assert.equal(data.apps.length,new Set(data.apps.map(a=>a.id)).size);
-assert.equal(data.apps.length,10000);
+const added=data.apps.filter(a=>a.variants.some(v=>v.source==='GitHub'));
+assert.equal(added.length,data.sources.GitHub);
+assert.ok(added.length>=31);
+assert.equal(data.apps.length-added.length,10000);
+const local=added.find(a=>a.id==='ru.terra.local'), build=local.variants.find(v=>v.source==='GitHub');
 for(const a of data.apps){
  assert.ok(a.name && a.variants.length);
  for(const v of a.variants){
@@ -41,6 +45,19 @@ for(const a of data.apps){
   if(width===760)await shot('fold');
  }
  await page.setViewportSize({width:392,height:836});
+ await click('Все приложения автора на GitHub');
+ assert.equal(await page.evaluate(()=>results.length),added.length);
+ await click('TerraOne Chess');
+ await shot('terra');
+ await click('TerraOne · Сборка патча');await click('Скачать');
+ assert.deepEqual(await last(),['download','ru.terra.local','GitHub']);
+ await page.evaluate(()=>window.terraEvent('progress','ru.terra.local|cancel'));
+ await click('Назад');await click('Назад');await click('Назад');
+ await click('GitHub');await shot('github');
+ await fill('terra emu');assert.equal(await page.locator('.entry').count(),1);
+ await click('TerraEmu');await click('Страница источника');
+ assert.deepEqual(await last(),['website','dev.terra.emu','GitHub']);
+ await click('Назад');await click('Главная');
  await click('Aurora Store');await shot('app');
  await click('В избранное');await click('IzzyOnDroid');await click('Скачать');
  assert.deepEqual(await last(),['download','com.aurora.store','IzzyOnDroid']);
@@ -59,13 +76,32 @@ for(const a of data.apps){
  await click('Google Play');await click('Главная');await fill('org.telegram.messenger');assert.equal(await page.locator('.entry').count(),0);
  await click('Источники');await click('Google Play');await click('Обновить каталог');assert.equal((await last())[0],'refresh');
  await page.evaluate(()=>window.terraEvent('updated','same'));await click('Главная');
- await click('Наблюдай за звёздами и спутниками');await click('Sky Map');await click('Назад');await click('Назад');
+ await page.locator('.dots button').first().click();await click('Наблюдай за звёздами и спутниками');await click('Sky Map');await click('Назад');await click('Назад');
  await click('Все приложения');await click('Безопасность');assert.ok(await page.locator('.entry').count()>0);
  await click('Мои');await click('Обновления');
  await page.evaluate(()=>{window.terraEvent('installed','{"com.aurora.store":1}');window.terraEvent('signers','{"com.aurora.store":"wrong"}');});
  assert.equal(await page.locator('.entry').count(),0);
- await page.evaluate(()=>window.terraEvent('signers','{}'));await click('Aurora Store');
+ await page.evaluate(()=>window.terraEvent('signers','{}'));
+ assert.equal(await page.locator('.entry').count(),0);
+ assert.equal((await last())[0],'refresh');
+ await page.evaluate(b=>{
+  window.terraEvent('versions',JSON.stringify({'ru.terra.local':'1.5'}));
+  window.terraEvent('installed',JSON.stringify({'ru.terra.local':b.code-1}));
+  window.terraEvent('signers',JSON.stringify({'ru.terra.local':b.signer}));
+  window.terraEvent('updated','same');
+ },build);
+ assert.equal(await page.locator('.entry').count(),1);
+ await shot('updates');await click('TerraOne · Сборка патча');
+ await click('Обновить');assert.deepEqual(await last(),['download','ru.terra.local','GitHub']);
+ await page.evaluate(()=>window.terraEvent('progress','ru.terra.local|ready'));
+ await click('Назад');
+ await page.evaluate(b=>window.terraEvent('installed',JSON.stringify({'ru.terra.local':b.code})),build);
+ assert.equal(await page.locator('.entry').count(),0);
+ await click('Проверить обновления');await page.evaluate(()=>window.terraEvent('updated','new'));
+ await page.waitForFunction(()=>document.querySelector('#toast').textContent==='Каталог обновлён');
+ assert.equal(await page.evaluate(()=>state.lib),'Обновления');
+ await click('Главная');await click('TerraEmu');
  await page.emulateMedia({colorScheme:'dark'});await shot('dark');
- assert.deepEqual(errors,[]);console.log('PASS 10,000 rows, 7 widths, app details, saved favourites, Play, source filters, compatibility, download, updates, games, collections.');
+ assert.deepEqual(errors,[]);console.log('PASS GitHub, 10,000 base packages, 7 widths, app details, saved favourites, Play, source filters, compatibility, download, updates, games, collections.');
  } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

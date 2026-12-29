@@ -47,6 +47,9 @@ final class Index {
         }
     }
     static HttpURLConnection connect(String link) throws IOException {
+        return connect(link,0,0);
+    }
+    static HttpURLConnection connect(String link,long offset,long total) throws IOException {
         for(int i=0;i<6;i++) {
             URL url=new URL(link);
             if(!url.getProtocol().equals("https")||url.getUserInfo()!=null)throw new IOException();
@@ -54,9 +57,20 @@ final class Index {
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
-            c.setRequestProperty("User-Agent","TerraStore/1.0 (Android)");
+            c.setRequestProperty("User-Agent","TerraStore/1.1 (Android)");
             c.setRequestProperty("Accept-Encoding","identity");
+            if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
             int status=c.getResponseCode();
+            if(offset>0&&status==206){
+                String expected="bytes "+offset+"-"+(total-1)+"/"+total;
+                if(expected.equals(c.getHeaderField("Content-Range")))return c;
+                c.disconnect();
+                throw new SecurityException("Invalid range");
+            }
+            if(offset>0&&status==416){
+                c.disconnect();
+                return connect(link);
+            }
             if(status==200)return c;
             String next=c.getHeaderField("Location");
             c.disconnect();
