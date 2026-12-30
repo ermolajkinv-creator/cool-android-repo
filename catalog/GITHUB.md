@@ -9,6 +9,8 @@
 - **TerraEmu 0.5.0** требует Android 10 и ARM64.
 - Поле версии читается из подписанного APK. В частности, у сборщика патча 1.32.0 версия приложения 1.6, а у релиза «Сигнал · Winter» 2.7.1 в манифесте указана 2.7.0.
 
+В Plus также доступны «Котики», Talking Yulik, TerraT · Сборщик и модуль TerraT. Используй версии из одной линии выпуска. Сборки TerraT с другой подписью Android не установит поверх уже установленного приложения. Terra Store 1.1.0 и Terra Store Plus используют разные идентификаторы и каталоги обновлений.
+
 ## TikTok с TerraT
 
 Открой **Мои → Обновления**, дождись синхронизации и найди `TerraT` в поиске. В карточке TikTok выбери **GitHub**, чтобы получить [готовую неофициальную сборку](https://github.com/ermolajkinv-creator/TerraT/releases/tag/terrat-1.1.0-tiktok-48.4.2) с модулем 1.1.0. Вариант **Google Play** открывает оригинал и остаётся первым по умолчанию.
@@ -32,12 +34,12 @@ python3 tools/register.py App.apk --link "$PUBLIC_APK_URL" --page "$RELEASE_PAGE
 ```
 
 4. Проверь изменения в [списке приложений](github.jsonl). Импортёр проверяет подпись и отклоняет другую подпись либо подмену сборки с уже выпущенным кодом. Для нового приложения добавь категорию и описание через `--category` и `--summary`.
-5. На машине с ключом Terra Store задай локальные пути `TERRA_KEYSTORE` и `TERRA_PASSWORD_FILE`. Запусти следующие команды и опубликуй все четыре файла каталога одним коммитом в `main`.
+5. На машине с ключом Terra Store Plus задай локальные пути `TERRA_KEYSTORE` и `TERRA_PASSWORD_FILE`. Запусти следующие команды и опубликуй все четыре файла каталога одним коммитом в `main`.
 
 ```bash
-python3 tools/merge.py 10000
+python3 tools/merge.py
 java tools/SignIndex.java
-git add catalog/github.jsonl catalog/terra.json.gz catalog/terra.sig catalog/counts.json
+git add catalog/github.jsonl catalog/plus/terra.json.gz catalog/plus/terra.sig catalog/plus/counts.json
 ```
 
 Новая версия станет доступна при следующей проверке каталога. Появление нового файла в GitHub Releases само по себе не меняет доверенный индекс. При выпуске самого магазина сначала собери его с предыдущим снимком, затем добавь уже подписанный APK в сетевой индекс.

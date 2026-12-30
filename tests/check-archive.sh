@@ -11,7 +11,7 @@ cp "$1" "$tmp/assets/sample.bin"
 cat > "$tmp/AndroidManifest.xml" <<'XML'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.terra.store.qa">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
-  <instrumentation android:name=".ArchiveCheck" android:targetPackage="dev.terra.store"/>
+  <instrumentation android:name=".ArchiveCheck" android:targetPackage="dev.terra.store.plus"/>
   <application android:allowBackup="false" android:label="Terra Store QA"/>
 </manifest>
 XML

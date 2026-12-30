@@ -78,18 +78,39 @@ class Trust(unittest.TestCase):
 
 
 class Catalog(unittest.TestCase):
-    def test_select_latest_eligible(self):
-        def apk(code, abi='', **extra):
-            return {'file': {'name': '/app.apk', 'sha256': f'{code:064x}', 'size': 25},
-                    'manifest': {'versionCode': code, 'nativecode': [abi] if abi else [],
-                                 'usesSdk': {'targetSdkVersion': 33},
-                                 'signer': {'sha256': ['a' * 64]}}, 'added': 42, **extra}
+    @staticmethod
+    def apk(code, abi='', target=24, **extra):
+        return {'file': {'name': '/app.apk', 'sha256': f'{code:064x}', 'size': 25},
+                'manifest': {'versionCode': code, 'nativecode': [abi] if abi else [],
+                             'usesSdk': {'targetSdkVersion': target},
+                             'signer': {'sha256': ['a' * 64]}}, 'added': 42, **extra}
 
+    def test_select_latest_eligible(self):
+        apk = self.apk
         versions = [apk(6, 'x86'), apk(5, antiFeatures={'KnownVuln': {}}),
                     apk(4, releaseChannels=['Beta']), apk(3, 'arm64-v8a'), apk(2)]
         choices = {v['file']['sha256']: v for v in versions}
         self.assertEqual(fd.select(choices, None), versions[3])
+        del choices[versions[3]['file']['sha256']]
+        self.assertEqual(fd.select(choices, None), versions[4])
+        del choices[versions[4]['file']['sha256']]
+        self.assertEqual(fd.select(choices, None), versions[0])
         self.assertEqual(fd.local({'en-US': 'App', 'ru': 'Приложение'}), 'Приложение')
+
+    def test_select_fallback(self):
+        apk = self.apk
+        rejected = [apk(6, 'mips'), apk(5, 'x86_64', target=23),
+                    apk(4, 'armeabi-v7a', antiFeatures={'KnownVuln': {}}),
+                    apk(3, 'x86', releaseChannels=['Beta'])]
+        choices = {v['file']['sha256']: v for v in rejected}
+        self.assertIsNone(fd.select(choices, None))
+        for abi in ('armeabi-v7a', 'x86', 'x86_64'):
+            with self.subTest(abi=abi):
+                versions = dict(choices)
+                older, newer = apk(1, 'x86'), apk(2, abi)
+                for v in (older, newer):
+                    versions[v['file']['sha256']] = v
+                self.assertEqual(fd.select(versions, None), newer)
 
     def test_snapshot_schema(self):
         seen = set()
@@ -111,7 +132,7 @@ class Catalog(unittest.TestCase):
                     self.assertIsInstance(row[k], int)
                     self.assertGreater(row[k], 0)
                 if 'abi' in row:
-                    self.assertIn('arm64-v8a', row['abi'].split(','))
+                    self.assertTrue(fd.SUPPORTED_ABIS.intersection(row['abi'].split(',')))
             self.assertEqual({source for source, package in seen}, set(origins))
 
     @unittest.skipUnless(os.environ.get('TERRA_LIVE') == '1', 'uses real APK endpoints')

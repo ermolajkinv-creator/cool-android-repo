@@ -1,13 +1,17 @@
 // UI tests with the actual bundled catalog, no Android data or network requests.
 const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict'),zlib=require('zlib');
 const path='app/src/main/assets/';
-const bytes=zlib.gunzipSync(fs.readFileSync('catalog/terra.json.gz'));
+const bytes=zlib.gunzipSync(fs.readFileSync('catalog/plus/terra.json.gz'));
 const data=JSON.parse(bytes);
 assert.equal(data.apps.length,new Set(data.apps.map(a=>a.id)).size);
 const added=data.apps.filter(a=>a.variants.some(v=>v.source==='GitHub'));
 assert.equal(added.length,data.sources.GitHub);
 assert.ok(added.length>=31);
-assert.equal(data.apps.filter(a=>a.variants.some(v=>v.source!=='GitHub')).length,10000);
+const stats=JSON.parse(fs.readFileSync('catalog/plus/counts.json'));
+assert.equal(data.apps.length,stats.unique);
+assert.deepEqual(data.sources,stats.sources);
+assert.equal(data.apps.filter(a=>a.picked).length,10000);
+assert.ok(data.apps.length>20000);
 const tiktok=data.apps.find(a=>a.id==='com.zhiliaoapp.musically');
 const terraT=fs.readFileSync('catalog/github.jsonl','utf8').trim().split('\n').map(s=>JSON.parse(s)).find(a=>a.id===tiktok.id);
 if(terraT){
@@ -48,7 +52,7 @@ for(const a of data.apps){
  const fill=async v=>{await page.locator('#query').fill(v);await page.waitForTimeout(240);};
  const last=async()=>await page.evaluate(()=>window.calls.at(-1));
  await page.goto('https://appassets.androidplatform.net/index.html');
- await home();assert.equal(await page.evaluate(()=>new Set(apps.map(a=>a.id)).size===apps.length),true);await page.waitForTimeout(200);await shot('home');
+ await home();assert.equal(await page.evaluate(()=>apps.length),stats.unique);assert.equal(await page.evaluate(()=>new Set(apps.map(a=>a.id)).size===apps.length),true);await page.waitForTimeout(200);await shot('home');
  for(const width of [320,360,392,455,650,760,902]){
   await page.setViewportSize({width,height:836});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
@@ -107,11 +111,19 @@ for(const a of data.apps){
  await fill('Minecraft');await shot('search');
  await click('Искать в Google Play');assert.equal((await last())[0],'search');
  await click('Очистить');await click('Игры');await shot('games');await click('Источники');await shot('sources');
- await click('Google Play');await click('Главная');await fill('org.telegram.messenger');assert.equal(await page.locator('.entry').count(),0);
+ await click('Google Play');await click('Главная');await fill('org.telegram.messenger');assert.ok(await page.evaluate(()=>results.every(a=>a.variants.some(v=>v.source!==PLAY))));
  await click('Источники');await click('Google Play');await click('Обновить каталог');assert.equal((await last())[0],'refresh');
  await page.evaluate(()=>window.terraEvent('updated','same'));await click('Главная');
  await page.locator('.dots button').first().click();await click('Наблюдай за звёздами и спутниками');await click('Sky Map');await click('Назад');await click('Назад');
- await click('Все приложения');await click('Безопасность');assert.ok(await page.locator('.entry').count()>0);
+ await click('Все приложения');await click('Выбор Terra');
+ assert.equal(await page.evaluate(()=>results.length),10000);
+ const lastPick=data.apps.filter(a=>a.picked).at(-1);
+ await shot('picks');await fill(lastPick.id);
+ assert.equal(await page.locator('.entry').first().getAttribute('data-id'),lastPick.id);
+ await page.locator('.entry .open').first().click();await click('Получить через Terra Store');
+ assert.deepEqual(await last(),['play',lastPick.id,'Google Play']);
+ await click('Назад');await click('Очистить');
+ await click('Безопасность');assert.ok(await page.locator('.entry').count()>0);
  await click('Мои');await click('Обновления');
  await page.evaluate(()=>{window.terraEvent('installed','{"com.aurora.store":1}');window.terraEvent('signers','{"com.aurora.store":"wrong"}');});
  assert.equal(await page.locator('.entry').count(),0);
@@ -136,6 +148,6 @@ for(const a of data.apps){
  assert.equal(await page.evaluate(()=>state.lib),'Обновления');
  await click('Главная');await click('TerraEmu');
  await page.emulateMedia({colorScheme:'dark'});await shot('dark');
- assert.deepEqual(errors,[]);console.log('PASS GitHub, 10,000 base packages, 7 widths, app details, saved favourites, Play, source filters, compatibility, download, updates, games, collections.');
+ assert.deepEqual(errors,[]);console.log('PASS GitHub, '+data.apps.length+' packages, 10,000 picks, 7 widths, app details, saved favourites, Play, source filters, compatibility, download, updates, games, collections.');
  } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

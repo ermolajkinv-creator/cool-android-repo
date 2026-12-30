@@ -17,7 +17,7 @@ import java.nio.file.StandardCopyOption;
 
 /** The APK embeds a trusted snapshot. Remote replacements must be signed by its own signer. */
 final class Index {
-    private static final String ROOT="https://raw.githubusercontent.com/ermolajkinv-creator/cool-android-repo/main/catalog/";
+    private static final String ROOT="https://raw.githubusercontent.com/ermolajkinv-creator/cool-android-repo/main/catalog/plus/";
     final Context ctx;
     final File saved;
     private volatile long version;
@@ -57,7 +57,7 @@ final class Index {
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
-            c.setRequestProperty("User-Agent","TerraStore/1.1 (Android)");
+            c.setRequestProperty("User-Agent","TerraStorePlus/1.2 (Android)");
             c.setRequestProperty("Accept-Encoding","identity");
             if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
             int status=c.getResponseCode();

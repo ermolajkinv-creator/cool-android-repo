@@ -40,6 +40,7 @@ SOURCES = (
 )
 SKIP = {'KnownVuln', 'DisabledAlgorithm', 'NoSourceSince', 'SourceArchived',
         'ApplicationDebuggable'}
+SUPPORTED_ABIS = {'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'}
 HEX = re.compile('[0-9a-f]{64}')
 PACKAGE = re.compile(r'[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+')
 DEFAULT = Path(__file__).resolve().parents[1] / 'catalog' / 'fdroid.jsonl.gz'
@@ -159,13 +160,15 @@ def select(versions, preferred):
         abis, sdk = m.get('nativecode') or [], m.get('usesSdk') or {}
         signers = m.get('signer', {}).get('sha256', [])
         if (v.get('releaseChannels') or SKIP.intersection(v.get('antiFeatures', {}))
-                or not f['name'].endswith('.apk') or (abis and 'arm64-v8a' not in abis)
+                or not f['name'].endswith('.apk') or (abis and SUPPORTED_ABIS.isdisjoint(abis))
                 or sdk.get('targetSdkVersion', 0) < 24 or m.get('maxSdkVersion', 999) < 26
                 or len(signers) != 1 or not HEX.fullmatch(signers[0])
                 or m.get('versionCode', 0) <= 0):
             continue
         check(key == f['sha256'] and HEX.fullmatch(key) and f['size'] > 0, 'bad APK metadata')
-        rank = (m['versionCode'], signers[0] == preferred, v['added'], key)
+        # A newer 32-bit or x86-only build must not displace a usable ARM64 APK.
+        rank = (not abis or 'arm64-v8a' in abis, m['versionCode'],
+                signers[0] == preferred, v['added'], key)
         candidates.append((rank, v))
     return max(candidates)[1] if candidates else None
 

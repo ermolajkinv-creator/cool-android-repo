@@ -276,7 +276,7 @@ public final class MainActivity extends Activity {
         if(!file.isFile()) {toast("Открой приложение и скачай APK ещё раз.");return;}
         if(!getPackageManager().canRequestPackageInstalls()){
             new AlertDialog.Builder(this).setTitle("Разрешить установку?")
-                .setMessage("Android попросит разрешить установку из Terra Store. После возврата откроется системное окно подтверждения.")
+                .setMessage("Android попросит разрешить установку из Terra Store Plus. После возврата откроется системное окно подтверждения.")
                 .setNegativeButton("Отмена",null).setPositiveButton("Настройки",(dialog,which)->{
                     try {
                         pending=file;

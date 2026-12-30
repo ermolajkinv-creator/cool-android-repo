@@ -12,7 +12,7 @@ tmp="$(mktemp -d "$out/tmp.XXXXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"/{classes,assets}
 cp -R "$src/assets/." "$tmp/assets/"
-cp LICENSE play/NOTICE.txt catalog/ICONS.md catalog/terra.json.gz "$tmp/assets/"
+cp LICENSE play/NOTICE.txt catalog/ICONS.md catalog/PLAY.md catalog/plus/terra.json.gz "$tmp/assets/"
 "$tools/aapt2" compile --dir "$src/res" -o "$tmp/res.zip"
 "$tools/aapt2" link -I "$jar" --manifest "$src/AndroidManifest.xml" -A "$tmp/assets" -R "$tmp/res.zip" --auto-add-overlay -o "$tmp/raw.apk" -0 gz
 find "$src/java" -name '*.java' -print >"$tmp/sources"
@@ -23,7 +23,7 @@ bash play/build.sh "$tmp"
 (cd "$tmp";zip -q -0 raw.apk classes*.dex)
 "$tools/zipalign" -f -p 4 "$tmp/raw.apk" "$out/unsigned.apk"
 if [[ -n "${TERRA_KEYSTORE:-}" ]];then
-  apk="$out/TerraStore-1.1.0.apk"
+  apk="$out/TerraStore-Plus-1.2.0.apk"
   "$tools/apksigner" sign --ks "$TERRA_KEYSTORE" --ks-pass "file:${TERRA_PASSWORD_FILE:?Specify private password file}" --out "$apk" "$out/unsigned.apk"
   "$tools/apksigner" verify --verbose --print-certs "$apk"
   "$tools/zipalign" -c 4 "$apk"

@@ -11,12 +11,12 @@ class SignIndex {
         Signature signer=Signature.getInstance("SHA256withRSA");
         signer.initSign((PrivateKey)ks.getKey(alias,pass));
         Arrays.fill(pass,'\0');
-        byte[] data=Files.readAllBytes(Path.of("catalog/terra.json.gz"));
+        byte[] data=Files.readAllBytes(Path.of("catalog/plus/terra.json.gz"));
         signer.update(data);
         byte[] sig=signer.sign();
         signer.initVerify(ks.getCertificate(alias));
         signer.update(data);
         if (!signer.verify(sig)) throw new IllegalStateException();
-        Files.write(Path.of("catalog/terra.sig"),sig);
+        Files.write(Path.of("catalog/plus/terra.sig"),sig);
     }
 }

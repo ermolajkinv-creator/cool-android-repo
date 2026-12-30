@@ -9,7 +9,7 @@ import java.io.*;
 
 /** Only a single immutable, already verified APK may be shared via a temporary read grant. */
 public final class ApkProvider extends ContentProvider {
-    static final String HOST = "dev.terra.store.apk";
+    static final String HOST = "dev.terra.store.plus.apk";
     static File file(Context c, String name) {
         if (name == null || !name.matches("[0-9a-f]{64}\\.apk")) throw new IllegalArgumentException();
         return new File(c.getCacheDir(), name);
