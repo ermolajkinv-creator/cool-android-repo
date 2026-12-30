@@ -9,8 +9,8 @@ const archive=name=>execFileSync('unzip',['-p',old,'assets/'+name],{maxBuffer:24
 const bundled=zlib.gunzipSync(archive('terra.json.gz'));
 const next=zlib.gunzipSync(fs.readFileSync('catalog/plus/terra.json.gz'));
 const pkg=glade?'dev.glade.launcher.home':'dev.terra.store.plus';
-const installedCode=glade?4:3; // Glade Home 1.2.0 or Terra Store Plus 1.2.0
-const label=glade?'Glade Home':'Terra Store Plus';
+const installedCode=glade?6:3; // Glade Home 1.3.0 or Terra Store Plus 1.2.0
+const label=glade?'TerraK':'Terra Store Plus';
 const newer=JSON.parse(next).apps.find(a=>a.id===pkg).variants.find(v=>v.source==='GitHub');
 assert.ok(JSON.parse(next).revision>JSON.parse(bundled).revision);
 assert.ok(newer.code>installedCode);
@@ -44,7 +44,7 @@ assert.equal(newer.signer,cert);
   synced=true;
   await page.evaluate(()=>window.terraEvent('updated','new'));
   await click(label);
-  if(glade&&process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/glade-upgrade.png'});
+  if(glade&&process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/terrak-upgrade.png'});
   await click('Обновить');
   assert.deepEqual(await page.evaluate(()=>window.calls.at(-1)),['download',pkg,'GitHub']);
   assert.deepEqual(errors,[]);
