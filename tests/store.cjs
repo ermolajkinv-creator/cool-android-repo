@@ -70,6 +70,11 @@ for(const a of data.apps){
  await page.evaluate(()=>window.terraEvent('progress','ru.terra.local|cancel'));
  await click('Назад');await click('Назад');await click('Назад');
  await click('GitHub');await shot('github');
+ await fill('glade home');await click('Glade Home');await shot('glade');
+ await click('Скачать');
+ assert.deepEqual(await last(),['download','dev.glade.launcher.home','GitHub']);
+ await page.evaluate(()=>window.terraEvent('progress','dev.glade.launcher.home|cancel'));
+ await click('Назад');
  await fill('terra emu');assert.equal(await page.locator('.entry').count(),1);
  await click('TerraEmu');await click('Страница источника');
  assert.deepEqual(await last(),['website','dev.terra.emu','GitHub']);

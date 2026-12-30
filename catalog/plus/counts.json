@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "revision": 1798619194,
-  "unique": 30964,
-  "direct": 6046,
+  "revision": 1798620694,
+  "unique": 30965,
+  "direct": 6047,
   "sources": {
     "F-Droid": 5157,
     "IzzyOnDroid": 1293,
@@ -28,6 +28,6 @@
     "Tagesschau": 1,
     "xarantolus": 4,
     "Google Play": 24937,
-    "GitHub": 38
+    "GitHub": 39
   }
 }
