@@ -9,7 +9,7 @@ const archive=name=>execFileSync('unzip',['-p',old,'assets/'+name],{maxBuffer:24
 const bundled=zlib.gunzipSync(archive('terra.json.gz'));
 const next=zlib.gunzipSync(fs.readFileSync('catalog/plus/terra.json.gz'));
 const pkg=glade?'dev.glade.launcher.home':'dev.terra.store.plus';
-const installedCode=glade?6:3; // Glade Home 1.3.0 or Terra Store Plus 1.2.0
+const installedCode=glade?7:3; // TerraK 2.0.0 or Terra Store Plus 1.2.0
 const label=glade?'TerraK':'Terra Store Plus';
 const newer=JSON.parse(next).apps.find(a=>a.id===pkg).variants.find(v=>v.source==='GitHub');
 assert.ok(JSON.parse(next).revision>JSON.parse(bundled).revision);
