@@ -8,6 +8,7 @@ import ssl
 import subprocess
 import tempfile
 import unittest
+import urllib.parse
 import zipfile
 from pathlib import Path
 
@@ -78,6 +79,19 @@ class Trust(unittest.TestCase):
 
 
 class Catalog(unittest.TestCase):
+    def test_source_pins(self):
+        labels, hosts = set(), set()
+        for source in fd.SOURCES:
+            with self.subTest(source=source.label):
+                address = urllib.parse.urlsplit(source.url)
+                self.assertEqual(address.scheme, 'https')
+                self.assertTrue(fd.HEX.fullmatch(source.pin))
+                self.assertNotIn(source.label, labels)
+                # Offline cache filenames are keyed by host.
+                self.assertNotIn(address.hostname, hosts)
+                labels.add(source.label)
+                hosts.add(address.hostname)
+
     @staticmethod
     def apk(code, abi='', target=24, **extra):
         return {'file': {'name': '/app.apk', 'sha256': f'{code:064x}', 'size': 25},
@@ -115,6 +129,7 @@ class Catalog(unittest.TestCase):
     def test_snapshot_schema(self):
         seen = set()
         origins = {r.label: r.url + '/' for r in fd.SOURCES}
+        previews = {r.label: r.preview_ids for r in fd.SOURCES}
         with gzip.open(fd.DEFAULT) as fp:
             for line in fp:
                 row = json.loads(line)
@@ -123,7 +138,10 @@ class Catalog(unittest.TestCase):
                 seen.add(key)
                 self.assertTrue(fd.PACKAGE.fullmatch(row['id']))
                 self.assertTrue(row['name'] and row['url'].startswith('https://'))
+                self.assertNotIn(row['id'], previews[key[0]])
                 self.assertTrue(row['apk'].startswith(origins[key[0]]))
+                if 'icon' in row:
+                    self.assertTrue(row['icon'].startswith(origins[key[0]]))
                 self.assertTrue(row['apk'].endswith('.apk'))
                 self.assertTrue(fd.HEX.fullmatch(row['sha256']) and fd.HEX.fullmatch(row['signer']))
                 self.assertTrue(all(type(v) in (str, int) for v in row.values()))
@@ -138,7 +156,8 @@ class Catalog(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('TERRA_LIVE') == '1', 'uses real APK endpoints')
     def test_sample_downloads(self):
         todo = {('F-Droid', 'org.fdroid.fdroid'), ('IzzyOnDroid', 'com.aurora.store'),
-                ('Guardian Project', 'org.torproject.android')}
+                ('Guardian Project', 'org.torproject.android'),
+                ('Fedilab', 'app.fedilab.nitterizemelite'), ('Etopa', 'de.ltheinrich.etopa')}
         with gzip.open(fd.DEFAULT) as fp, tempfile.TemporaryDirectory() as work:
             path = Path(work) / 'sample.apk'
             for line in fp:

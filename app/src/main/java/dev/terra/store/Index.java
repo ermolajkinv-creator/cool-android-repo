@@ -57,7 +57,7 @@ final class Index {
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
-            c.setRequestProperty("User-Agent","TerraStorePlus/1.2 (Android)");
+            c.setRequestProperty("User-Agent","TerraStorePlus/1.3 (Android)");
             c.setRequestProperty("Accept-Encoding","identity");
             if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
             int status=c.getResponseCode();

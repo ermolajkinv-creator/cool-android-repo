@@ -23,7 +23,9 @@ class Repo(NamedTuple):
     label: str
     url: str
     pin: str
-    pages: str
+    pages: str = ''
+    fallback: str = ''
+    preview_ids: tuple[str, ...] = ()
 
 
 # Repository signing certificates, not web server or APK keys. See catalog/FDROID.md.
@@ -36,7 +38,53 @@ SOURCES = (
          'https://apt.izzysoft.de/packages/'),
     Repo('Guardian Project', 'https://guardianproject.info/fdroid/repo',
          'b7c2eefd8dac7806af67dfcd92eb18126bc08312a7f2d6f3862e46013c7a6135',
-         ''),
+         fallback='https://guardianproject.info/fdroid/'),
+    # Project feeds pinned in Droid-ify. Collabora uses its canonical signed address.
+    Repo('KDE', 'https://cdn.kde.org/android/stable-releases/fdroid/repo',
+         '13784ba6c80ff4e2181e55c56f961eed5844cea16870d3b38d58780b85e1158f'),
+    Repo('Fedilab', 'https://fdroid.fedilab.app/repo',
+         '11f0a69910a4280e2cd3ccc3146337d006be539b18e1a9feace15ff757a94feb'),
+    Repo('FUTO', 'https://app.futo.org/fdroid/repo',
+         '39d47869d29cbfce4691d9f7e6946a7b6d7e6ff4883497e6e675744ecdfa6d6d'),
+    Repo('MM20 Apps', 'https://fdroid.mm20.de/repo',
+         '156fbab952f6996415f198f3f29628d24b30e725b0f07a2b49c3a9b5161eee1a',
+         preview_ids=('de.mm20.launcher2.nightly',)),
+    Repo('SpiritCroc', 'https://s2.spiritcroc.de/fdroid/repo',
+         '6612ade7e93174a589cf5ba26ed3ab28231a789640546c8f30375ef045bc9242'),
+    Repo('Molly', 'https://molly.im/fdroid/foss/fdroid/repo',
+         '5198daef37fc23c14d5ee32305b2af45787bd7df2034de33ad302bdb3446df74'),
+    Repo('Bitwarden', 'https://mobileapp.bitwarden.com/fdroid/repo',
+         'bc54ea6fd1cd5175bcccc47c561c5726e1c3ed7e686b6db4b18bac843a3efe6c'),
+    Repo('SimpleX Chat', 'https://app.simplex.chat/fdroid/repo',
+         '9f358ff284d1f71656a2bfaf0e005deae6aa14143720e089f11ff2ddcfeb01ba'),
+    Repo('Brave Browser', 'https://brave-browser-apk-release.s3.brave.com/fdroid/repo',
+         '3c60de135aa19ec949e998469c908f7171885c1e2805f39eb403ddb0f37b4bd2'),
+    Repo('IronFox', 'https://fdroid.ironfoxoss.org/fdroid/repo',
+         'c5e291b5a571f9c8cd9a9799c2c94e02ec9703948893f2ca756d67b94204f904',
+         preview_ids=('org.ironfoxoss.ironfox.nightly',)),
+    Repo('Breezy Weather', 'https://breezy-weather.github.io/fdroid-repo/fdroid/repo',
+         '3480a7bb2a296d8f98cb90d2309199b5b9519c1b31978dbcd877adb102af35ee'),
+    Repo('Keyguard', 'https://gh.artemchep.com/keyguard-repo-fdroid/repo',
+         '03941ce79b081666609c8a48ab6e46774263f6fc0bbf1fa046ccffc60ea643bc'),
+    Repo('Cryptomator', 'https://static.cryptomator.org/android/fdroid/repo',
+         'f7c3ec3b0d588d3cb52983e9eb1a7421c93d4339a286398e71d7b651e8d8ecdd'),
+    Repo('Session', 'https://fdroid.getsession.org/fdroid/repo',
+         'db0e5297eb65cc22d6bd93c869943bdcfcb6a07dc69a48a0dd8c7ba698ec04e6'),
+    Repo('Threema Libre', 'https://releases.threema.ch/fdroid/repo',
+         '5734e753899b25775d90fe85362a49866e05ac4f83c05bef5a92880d2910639e'),
+    Repo('Collabora Office', 'https://pkgs.collaboraoffice.com/downloads/fdroid/repo',
+         '573258c84e149b5f4d9299e7434b2b69a8410372921d4ae586ba91ec767892cc',
+         fallback='https://www.collaboraoffice.com/collabora-office-android-ios/',
+         preview_ids=('com.collabora.libreoffice.snapshot',)),
+    # Project feeds pinned in Neo Store.
+    Repo('Etopa', 'https://ltheinrich.de/fdroid/repo',
+         'b90fc7691ec5be977dcbbcb18c3984c794ccafa5bb8712ed2d64f9fd8703b636'),
+    Repo('Kuschku', 'https://repo.kuschku.de/fdroid/repo',
+         'a0cbc2c29e38ed9542f86a1188412a60c5a756fc4d7a31c4c622242d7ad021f2'),
+    Repo('Tagesschau', 'https://fdroid.tagesschau.de/repo',
+         'd7e4043234fcb5eaacb1f4d43759a0bf2ed412dc718b8fbb07444078c6e0070c'),
+    Repo('xarantolus', 'https://raw.githubusercontent.com/xarantolus/fdroid/main/fdroid/repo',
+         '080898ae4309aeceb58915e43a4b7c4a3e2cda40c91738e2c02f58339ab2fbd7'),
 )
 SKIP = {'KnownVuln', 'DisabledAlgorithm', 'NoSourceSince', 'SourceArchived',
         'ApplicationDebuggable'}
@@ -175,6 +223,9 @@ def select(versions, preferred):
 
 def records(source, packages):
     for package in sorted(packages):
+        # Some projects distribute previews under a separate ID with no releaseChannels.
+        if package in source.preview_ids:
+            continue
         metadata = packages[package]['metadata']
         name = text(local(metadata.get('name')), 120)
         if not PACKAGE.fullmatch(package) or not name:
@@ -187,7 +238,10 @@ def records(source, packages):
         categories = [c for c in metadata.get('categories', []) if c != source.label]
         url = source.pages + package if source.pages else next(
             (metadata[k] for k in ('webSite', 'sourceCode')
-             if metadata.get(k, '').startswith('https://')), 'https://guardianproject.info/fdroid/')
+             if metadata.get(k, '').startswith('https://')), source.fallback or source.url + '/')
+        # Both UntrackMe editions still list a removed wiki page.
+        if source.label == 'Fedilab' and url == 'https://fedilab.app/wiki/nitterizeme/':
+            url = 'https://codeberg.org/tom79/UntrackMe'
         row = dict(id=package, name=name, summary=text(local(metadata.get('summary'))),
                    source=source.label, category=next(iter(categories), ''), url=url,
                    apk=asset(source.url, f['name']), sha256=f['sha256'], bytes=f['size'],

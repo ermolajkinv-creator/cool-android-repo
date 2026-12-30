@@ -3,7 +3,9 @@
 const $=id=>document.getElementById(id);
 const root=$('store'),dock=$('dock'),native=window.Terra;
 const GH='GitHub', PLAY='Google Play',FD='F-Droid',IZ='IzzyOnDroid',GP='Guardian Project';
-const all='Все',names=[all,GH,PLAY,FD,IZ,GP];
+const all='Все',primary=[GH,PLAY,FD,IZ,GP],newList='Новые 10 000',firstList='Выбор Terra';
+let names=[],extras=[],repoQuery='';
+const enabled=()=>names.slice(1).filter(s=>!disabled.has(s));
 const colors={[GH]:'#7250e9',[FD]:'#76b742',[IZ]:'#fe9948',[GP]:'#7556ed',[PLAY]:'#17b7a3'};
 const paths={
  home:'M3 10 12 3l9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z',
@@ -97,6 +99,19 @@ function mark(a){
  return '<div class="mark" style="--art:linear-gradient(145deg,hsl('+hue+',65%,62%),hsl('+((hue+38)%360)+',58%,38%))">'+esc(letter.toUpperCase())+src+'</div>';
 }
 document.addEventListener('load',e=>{if(e.target.tagName==='IMG')e.target.classList.add('loaded');},true);
+function plural(n){
+ const d=n%10,h=n%100;
+ return h>=11&&h<=14?'приложений':d===1?'приложение':d>=2&&d<=4?'приложения':'приложений';
+}
+function configureSources(){
+ const feeds=Object.keys(data.sources).filter(k=>data.sources[k]>0);
+ extras=feeds.filter(k=>!primary.includes(k)).sort(byName);
+ names=[all,...primary.filter(k=>feeds.includes(k)),...extras];
+ for(const key of disabled)if(!feeds.includes(key))disabled.delete(key);
+ if(!enabled().length)disabled.clear();
+ if(!names.includes(state.source)||disabled.has(state.source))state.source=all;
+ extras.forEach((s,i)=>{colors[s]='hsl('+((i*137+178)%360)+',58%,44%)';});
+}
 function bullet(s){return '<span class="bullet" style="--dot:'+colors[s]+'"></span>';}
 function label(a,v){
  if(transfers.has(a.id))return transfers.get(a.id);
@@ -150,7 +165,10 @@ function select(){
   if(state.lib==='Обновления')list=list.filter(a=>sources(a).some(v=>update(a,v)));
   if(state.lib==='Загрузки')list=list.filter(a=>transfers.has(a.id)||readDownloads.has(a.id));
  }
- if(state.cat==='Выбор Terra')list=list.filter(a=>a.picked&&a.variants.some(v=>v.source===PLAY&&allowed(v,state.source)));
+ if(state.cat===firstList||state.cat===newList){
+  const field=state.cat===newList?'newPick':'picked';
+  list=list.filter(a=>a[field]&&a.variants.some(v=>v.source===PLAY&&allowed(v,state.source)));
+ }
  else if(state.cat!==all)list=list.filter(a=>a.group===state.cat);
  const raw=state.q.trim().toLowerCase(),q=norm(raw);
  if(raw&&!q)return [];
@@ -178,7 +196,7 @@ function listing(n){
  if(state.view==='collection')title='В подборке';
  else if(state.tab==='library')title=state.lib;
  else if(state.q)title='Найдено · '+number(results.length);
- else if(state.view==='browse') title=number(results.length)+' приложений';
+ else if(state.view==='browse') title=number(results.length)+' '+plural(results.length);
  else title=state.order?orderLabels[state.order]:state.source===all?'Рекомендуем':state.source;
  if(state.view==='feed'&&!state.q&&state.tab!=='library')right=btn('browse','Все приложения','Все'+ico('next',16),'link');
  if(state.view==='browse')right=btn('sort','Сортировка',ico('list',22),'square');
@@ -200,15 +218,17 @@ function searchArea(n){
  const isLib=state.tab==='library';
  if(state.hero===3 && (disabled.has(GH)||!heroes[3][2]))state.hero=0;
  const browse=state.view==='browse';
+ const showPicks=!disabled.has(PLAY)&&(state.source===all||state.source===PLAY);
+ if(!showPicks&&(state.cat===firstList||state.cat===newList))state.cat=all;
  $('body').innerHTML=(!isLib&&!browse&&!state.q?'<div id="promo">'+promo()+'</div>':'')+
  (isLib?rail(['Избранное','На устройстве','Обновления','Загрузки'],'lib',state.lib):rail(names.filter(x=>!disabled.has(x)),'source',state.source))+
- (browse?rail([all,'Выбор Terra','Игры','Общение','Медиа','Работа','Путешествия','Знания','Безопасность','Утилиты','Здоровье','Фото и графика'],'cat',state.cat):'')+
+ (browse?rail([all,...(showPicks?[newList,firstList]:[]),'Игры','Общение','Медиа','Работа','Путешествия','Знания','Безопасность','Утилиты','Здоровье','Фото и графика'],'cat',state.cat):'')+
  (state.order?'<p class="sub">'+esc(orderLabels[state.order])+'</p>':'')+'<section id="listing"></section>';
  listing(n);
 }
 function home(n){
  let browse=state.view==='browse',lib=state.tab==='library';
- let title=browse?'Каталог':lib?'Мои приложения':state.tab==='games'?'Игры':'Terra Store Plus';
+ let title=browse?(state.source===all?'Каталог':state.source):lib?'Мои приложения':state.tab==='games'?'Игры':'Terra Store Plus';
  root.innerHTML=head(title,browse,lib?btn('rescan','Обновить список',ico('refresh'),'square'):
   '<div class="flex">'+btn('bookmarks','Избранное',ico('heart'),'square plain')+btn('downloads','Загрузки',ico('download',21),'square')+'</div>')+
   searchbar()+'<div id="body"></div>';
@@ -260,16 +280,37 @@ function detail(){
  'choice','data-val="'+esc(opt.source)+'" aria-pressed="'+(opt===v)+'"')).join('')+'</div>'+
  section('О приложении')+'<div class="box facts">'+fact('Пакет',a.id)+fact('Версия',v.version)+fact('Код версии',v.code)+fact('Обновлено',when)+fact('Минимальный API',v.minSdk)+fact('Процессор',v.abi)+fact('Лицензия',v.license)+fact('SHA-256 файла',v.sha256,'code')+fact('Сертификат APK',v.signer,'code')+'</div>';
 }
+function sourceRow(s){
+ const on=!disabled.has(s),n=data.sources[s],key=esc(s),count=number(n)+' '+plural(n);
+ return '<div class="repo-row'+(on?'':' off')+'">'+
+  btn('directory','Открыть '+s,
+   '<span class="repo-logo" style="--repo:'+colors[s]+'">'+esc(Array.from(s)[0])+'</span>'+
+   '<span class="meta"><b>'+key+'</b><small>'+count+'</small></span>'+ico('next',17),
+   'repo-link','data-val="'+key+'"'+(on?'':' disabled'))+
+  btn('toggle',s,'<span class="switch"></span>','repo-toggle',
+   'data-val="'+key+'" aria-pressed="'+on+'"')+'</div>';
+}
+function renderSources(){
+ const query=repoQuery.trim().toLowerCase();
+ const sectionRows=(title,keys)=>{
+  const filtered=keys.filter(s=>s.toLowerCase().includes(query));
+  return filtered.length?section(title)+'<div class="box repo-grid">'+filtered.map(sourceRow).join('')+'</div>':'';
+ };
+ $('enabledCount').textContent=enabled().length+' из '+(names.length-1);
+ $('sourceRows').innerHTML=sectionRows('Основные',primary.filter(s=>names.includes(s)))+
+  sectionRows('Другие репозитории',extras)||empty('search','Источник не найден','Проверь название репозитория.');
+}
 function repos(){
- root.innerHTML=head('Источники')+'<div class="box"><h2>'+number(apps.length)+' приложений</h2><p class="note">Подписанный каталог от '+new Date(data.revision*1000).toLocaleDateString('ru-RU')+'. Если пакет есть в двух магазинах, его варианты собраны в одной карточке.</p>'+
+ root.innerHTML=head('Источники',false,'<span id="enabledCount" class="repo-total"></span>')+
+ '<div class="box catalog-info"><h2>'+number(apps.length)+' '+plural(apps.length)+'</h2>'+
+ '<p class="note">Подписанный каталог от '+new Date(data.revision*1000).toLocaleDateString('ru-RU')+'</p>'+
  btn('refresh','Обновить каталог',ico('refresh',20)+(checking?'Проверяем…':'Обновить каталог'),'btn',checking?'disabled':'')+'</div>'+
- section('Показывать в каталоге')+
- '<div class="box">'+names.slice(1).map(s=>btn('toggle',s,
- '<div class="square">'+bullet(s)+'</div><div class="meta"><b>'+s+'</b><small>'+number(data.sources[s]||0)+' · '+(s===PLAY?'Google и Aurora':s===GH?'Приложения автора':'APK из репозитория')+'</small></div>'+
- '<span style="color:var('+(disabled.has(s)?'--muted':'--accent')+')">'+ico(disabled.has(s)?'empty':'checked',24)+'</span>','choice','data-val="'+s+'" aria-pressed="'+!disabled.has(s)+'"')).join('')+'</div>'+
+ '<label class="field repo-search">'+ico('search',20)+'<input id="repoQuery" aria-label="Найти источник" type="search" autocomplete="off" placeholder="Найти источник" value="'+esc(repoQuery)+'"></label>'+
+ '<div id="sourceRows"></div>'+
  '<p class="note">Поиск по каталогу работает без интернета. Значки могут загружаться с серверов источников. Список установленных приложений остаётся на устройстве.</p>'+
  btn('github','Исходный код на GitHub',ico('external',18)+'Репозиторий на GitHub','btn outline')+
- '<p class="note">Terra Store Plus 1.2.0 · GPLv3+<br>Часть данных Google Play — abhijitdalal@26, CC BY 4.0. Состав и названия адаптированы. Источники и лицензия в разделе catalog/PLAY.md на GitHub.<br>Независимый клиент. Доступность приложений в Google Play зависит от страны и устройства.</p>';
+ '<p class="note">Terra Store Plus 1.3.0 · GPLv3+<br>Данные Google Play — abhijitdalal@26, Buthayna AlMulla и Andrii Zhukovskyi, CC BY 4.0. Состав и названия адаптированы. Источники и лицензия в разделе catalog/PLAY.md на GitHub.<br>Независимый клиент. Доступность приложений в Google Play зависит от страны и устройства.</p>';
+ renderSources();
 }
 function render(y=0,n=24){
  clearTimeout(waitSearch);drawDock();
@@ -339,7 +380,10 @@ function dispatch(b){
  const row=b.closest('[data-id]'),id=row?row.dataset.id:state.id;
  const a=byId.get(id),src=state.variant;
  switch(act){
- case 'tab':state=initial(k);historyViews.length=0;render();break;
+ case 'directory':
+  if(enabled().includes(v))visit(Object.assign(initial(),{view:'browse',source:v}));
+  break;
+ case 'tab':repoQuery='';state=initial(k);historyViews.length=0;render();break;
  case 'bookmarks':case 'downloads':visit(Object.assign(initial('library'),{lib:act==='bookmarks'?'Избранное':'Загрузки'}));break;
  case 'back':goBack();break;
  case 'filter':state[k]=v;render();
@@ -372,13 +416,14 @@ function dispatch(b){
  case 'refresh':case 'rescan':checkUpdates();break;
  case 'toggle':
   if(disabled.has(v))disabled.delete(v);
-  else if(disabled.size<names.length-2)disabled.add(v);
+  else if(enabled().length>1)disabled.add(v);
   else {show('Оставь хотя бы один источник');break;}
-  persist('off',Array.from(disabled));repos();break;
+  persist('off',Array.from(disabled));renderSources();break;
  }
 }
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled)dispatch(b);});
 root.addEventListener('input',e=>{
+ if(e.target.id==='repoQuery'){repoQuery=e.target.value;renderSources();return;}
  if(e.target.id!=='query')return;
  state.q=e.target.value;
  const button=e.target.nextElementSibling;
@@ -433,6 +478,7 @@ async function init(refreshed=false){
   data=await response.json();
   if(data.schema!==1||!data.apps.length)throw Error('schema');
   if(native) {versions=native.versions?JSON.parse(native.versions()):{};installed=JSON.parse(native.installed());verified=JSON.parse(native.signers());}
+  configureSources();
   byId=new Map();
   data.apps.forEach(a=>{
    byId.set(a.id,a);a.n=norm(a.name);a.pkg=norm(a.id);a.group=group(a);

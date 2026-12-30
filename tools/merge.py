@@ -10,7 +10,8 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1] / 'catalog'
 destination = root / 'plus'
-sources = ('fdroid.jsonl.gz', 'play.jsonl.gz', 'selection.jsonl.gz', 'github.jsonl')
+collections_files = {'selection.jsonl.gz': 'picked', 'discover.jsonl.gz': 'newPick'}
+sources = ('fdroid.jsonl.gz', 'play.jsonl.gz', *collections_files, 'github.jsonl')
 valid_id = re.compile(r'[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+')
 hex64 = re.compile(r'[0-9a-f]{64}')
 
@@ -38,14 +39,18 @@ def main(minimum=0):
     apps = {}
     counts = collections.Counter()
     for path in sources:
+        picks = set()
         for item in read(path):
             pid = item.pop('id')
             row = apps.setdefault(pid,dict(id=pid,variants=[]))
-            if path == 'selection.jsonl.gz':
-                row['picked'] = True
+            if path in collections_files:
+                if item['source'] != 'Google Play' or pid in picks or any(row.get(k) for k in collections_files.values()):
+                    raise ValueError(f'Unexpected selection entry: {pid}')
+                picks.add(pid)
+                row[collections_files[path]] = True
             # The next Play crawl may rediscover an item in the frozen selection.
             if any(v['source'] == item['source'] for v in row['variants']):
-                if path == 'selection.jsonl.gz' and item['source'] == 'Google Play':
+                if path in collections_files and item['source'] == 'Google Play':
                     continue
                 raise ValueError(f"Duplicate source for {pid} in {path}")
             # The stock build stays first. Show the shared title and signature warning
@@ -59,6 +64,8 @@ def main(minimum=0):
                 item.pop(key, None)
             row['variants'].append(item)
             counts[item['source']] += 1
+        if path in collections_files and len(picks) != 10000:
+            raise ValueError(f'Expected 10,000 distinct packages in {path}, got {len(picks)}')
     if len(apps) < minimum:
         raise ValueError(f'Only {len(apps)} packages, expected at least {minimum}')
     destination.mkdir(exist_ok=True)

@@ -11,7 +11,9 @@ const stats=JSON.parse(fs.readFileSync('catalog/plus/counts.json'));
 assert.equal(data.apps.length,stats.unique);
 assert.deepEqual(data.sources,stats.sources);
 assert.equal(data.apps.filter(a=>a.picked).length,10000);
-assert.ok(data.apps.length>20000);
+assert.equal(data.apps.filter(a=>a.newPick).length,10000);
+assert.ok(!data.apps.some(a=>a.newPick&&a.picked));
+assert.ok(data.apps.length>30937);
 const tiktok=data.apps.find(a=>a.id==='com.zhiliaoapp.musically');
 const terraT=fs.readFileSync('catalog/github.jsonl','utf8').trim().split('\n').map(s=>JSON.parse(s)).find(a=>a.id===tiktok.id);
 if(terraT){
@@ -111,11 +113,53 @@ for(const a of data.apps){
  await fill('Minecraft');await shot('search');
  await click('Искать в Google Play');assert.equal((await last())[0],'search');
  await click('Очистить');await click('Игры');await shot('games');await click('Источники');await shot('sources');
+ const repoNames=Object.keys(data.sources).filter(n=>!['Google Play','GitHub','F-Droid','IzzyOnDroid','Guardian Project'].includes(n));
+ assert.ok(repoNames.length>=10);
+ assert.equal(await page.locator('.repo-row').count(),Object.keys(data.sources).length);
+ for(const width of [320,360,392,455,650,760,902]){
+  await page.setViewportSize({width,height:836});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+ }
+ await page.setViewportSize({width:392,height:836});
+ const sourceSearch=page.locator('#repoQuery');
+ await sourceSearch.fill('not a repository');
+ assert.equal(await page.locator('.repo-row').count(),0);
+ await sourceSearch.fill('futo');
+ assert.equal(await page.locator('.repo-row').count(),1);
+ await click('FUTO');
+ assert.ok(await page.locator('.repo-link').isDisabled());
+ await click('Главная');assert.equal(await page.locator('[data-key=source][data-val=FUTO]').count(),0);
+ await click('Источники');await click('FUTO');
+ for(const name of repoNames){
+  await click('Открыть '+name);
+  assert.equal(await page.evaluate(()=>results.length),data.sources[name]);
+  assert.ok(await page.evaluate(n=>results.every(a=>preferred(a,state.source).source===n),name));
+  if(name==='FUTO')await shot('futo');
+  await click('Назад');
+ }
+ await click('Открыть Bitwarden');
+ await page.locator('.entry .open').first().click();
+ assert.equal(await page.locator('[data-act=variant][aria-pressed=true]').getAttribute('data-val'),'Bitwarden');
+ await click('Скачать');
+ assert.deepEqual(await last(),['download','com.x8bit.bitwarden','Bitwarden']);
+ await page.evaluate(()=>window.terraEvent('progress','com.x8bit.bitwarden|cancel'));
+ await click('Назад');await click('Назад');
+ await click('Главная');await click('Источники');
  await click('Google Play');await click('Главная');await fill('org.telegram.messenger');assert.ok(await page.evaluate(()=>results.every(a=>a.variants.some(v=>v.source!==PLAY))));
  await click('Источники');await click('Google Play');await click('Обновить каталог');assert.equal((await last())[0],'refresh');
  await page.evaluate(()=>window.terraEvent('updated','same'));await click('Главная');
  await page.locator('.dots button').first().click();await click('Наблюдай за звёздами и спутниками');await click('Sky Map');await click('Назад');await click('Назад');
- await click('Все приложения');await click('Выбор Terra');
+ await click('Все приложения');await click('Новые 10 000');
+ assert.equal(await page.evaluate(()=>results.length),10000);
+ assert.ok(await page.evaluate(()=>results.every(a=>a.newPick&&!a.picked)));
+ await shot('discover');
+ const tailPick=data.apps.filter(a=>a.newPick).at(-1);
+ await fill(tailPick.id);
+ assert.equal(await page.locator('.entry').first().getAttribute('data-id'),tailPick.id);
+ await page.locator('.entry .open').first().click();await click('Получить через Terra Store');
+ assert.deepEqual(await last(),['play',tailPick.id,'Google Play']);
+ await click('Назад');await click('Очистить');
+ await click('Выбор Terra');
  assert.equal(await page.evaluate(()=>results.length),10000);
  const lastPick=data.apps.filter(a=>a.picked).at(-1);
  await shot('picks');await fill(lastPick.id);
@@ -148,6 +192,6 @@ for(const a of data.apps){
  assert.equal(await page.evaluate(()=>state.lib),'Обновления');
  await click('Главная');await click('TerraEmu');
  await page.emulateMedia({colorScheme:'dark'});await shot('dark');
- assert.deepEqual(errors,[]);console.log('PASS GitHub, '+data.apps.length+' packages, 10,000 picks, 7 widths, app details, saved favourites, Play, source filters, compatibility, download, updates, games, collections.');
+ assert.deepEqual(errors,[]);console.log('PASS GitHub, '+data.apps.length+' packages, '+repoNames.length+' new feeds, 2 × 10,000 picks, 7 widths, app details, saved favourites, Play, source filters, compatibility, download, updates, games, collections.');
  } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

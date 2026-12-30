@@ -4,12 +4,13 @@ from collections import Counter
 import gzip
 import json
 import unittest
+from zipfile import ZipFile
 from xml.etree import ElementTree
 
 if __package__:
-    from . import merge, selection
+    from . import merge, selection, discover
 else:
-    import merge, selection
+    import merge, selection, discover
 
 
 class MergeTests(unittest.TestCase):
@@ -67,6 +68,34 @@ class MergeTests(unittest.TestCase):
         self.assertTrue(all(x['source'] == 'Google Play' and x.get('author') and x.get('icon')
                             for x in picks))
         self.assertLessEqual(max(Counter(x['author'].casefold() for x in picks).values()), 30)
+
+    def test_second_selection_and_repository_growth(self):
+        apk = merge.root.parent / 'downloads' / 'TerraStore-Plus-1.2.0.apk'
+        with ZipFile(apk) as archive:
+            old = json.loads(gzip.decompress(archive.read('assets/terra.json.gz')))
+        previous = {a['id'] for a in old['apps']} | {'dev.terra.store.plus'}
+        self.assertEqual(len(previous), 20937)
+        self.assertTrue(previous <= self.apps.keys())
+        extras = set(self.index['sources']) - set(old['sources'])
+        self.assertGreaterEqual(len(extras), 10)
+        self.assertTrue(all(self.index['sources'][n] > 0 for n in extras))
+        repo_ids = {row['id'] for row in merge.read('fdroid.jsonl.gz') if row['source'] in extras}
+        second = list(merge.read('discover.jsonl.gz'))
+        self.assertEqual(len(second), 10000)
+        ids = {x['id'] for x in second}
+        self.assertEqual(len(ids), 10000)
+        self.assertFalse(previous & ids)
+        self.assertEqual(ids, {pid for pid, row in self.apps.items() if row.get('newPick')})
+        self.assertTrue(all(row['source'] == 'Google Play' for row in second))
+        self.assertTrue(all('apk' not in row for row in second))
+        self.assertTrue((previous | repo_ids | ids) <= self.apps.keys())
+
+    def test_new_selection_discards_duplicates(self):
+        row = dict(id='sample.app', name='Sample', author='Sample', category='Tools', icon='x')
+        with self.assertRaisesRegex(ValueError, 'Only 1 eligible'):
+            discover.choose([('Play', [(100000, row)] * 10000)], set())
+        with self.assertRaisesRegex(ValueError, 'Only 0 eligible'):
+            discover.choose([('Play', [(100000, row)])], {'sample.app'})
 
     def test_parallel_package_and_feed(self):
         root = merge.root.parent / 'app/src/main'

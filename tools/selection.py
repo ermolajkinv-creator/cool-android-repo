@@ -51,8 +51,8 @@ def snapshot(archive):
                 yield result
 
 
-def recommendations(pages):
-    for pid in SEEDS.read_text().splitlines():
+def recommendations(pages, seeds=SEEDS, *, last=False):
+    for pid in seeds.read_text().splitlines():
         if not play.PKG.fullmatch(pid):
             raise ValueError('Invalid seed package')
         url = play.BASE + play.DETAIL + pid + '&hl=ru&gl=US'
@@ -61,12 +61,17 @@ def recommendations(pages):
             html = pages.get(key, url)
             if pages.offline and not html:
                 raise ValueError('Missing cached page for ' + pid)
-            for block in play.data_blocks(html):
+            blocks = list(play.data_blocks(html))
+            if last and stage == 0:
+                listing = play.detail(html, pid, blocks)
+                if listing:
+                    yield listing
+            for block in blocks:
                 yield from play.cards(block)
-            match = RELATED.search(html)
-            if stage or not match:
+            links = list(dict.fromkeys(RELATED.findall(html)))
+            if stage or not links:
                 break
-            url = play.BASE + json.loads(match[1]) + '&hl=ru&gl=US'
+            url = play.BASE + json.loads(links[-1 if last else 0]) + '&hl=ru&gl=US'
 
 
 def choose(archive, pages):
@@ -114,11 +119,15 @@ def main():
     parser.add_argument('--out', type=Path, default=OUTPUT)
     options = parser.parse_args()
     chosen = choose(options.archive, play.Pages(options.cache, options.offline))
+    save(chosen, options.out)
+
+
+def save(chosen, output):
     raw = ''.join(json.dumps(row, ensure_ascii=False, separators=(',', ':')) + '\n'
                   for source, row in chosen)
-    tmp = options.out.with_suffix('.tmp')
+    tmp = output.with_suffix('.tmp')
     tmp.write_bytes(gzip.compress(raw.encode(), compresslevel=9, mtime=0))
-    tmp.replace(options.out)
+    tmp.replace(output)
     print(len(chosen), collections.Counter(source for source, _ in chosen))
     print(collections.Counter(row['category'] for _, row in chosen))
 

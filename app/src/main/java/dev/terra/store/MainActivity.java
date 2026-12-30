@@ -86,11 +86,39 @@ public final class MainActivity extends Activity {
                 if(f.getName().matches("[0-9a-f]{64}\\.(part|apk)")&&System.currentTimeMillis()-f.lastModified()>86400000L) f.delete();
         });
     }
+    // Icon requests may only use the configured F-Droid repository paths.
+    private static final String[] ICON_PATHS = {
+        "https://f-droid.org/repo/",
+        "https://apt.izzysoft.de/fdroid/repo/",
+        "https://guardianproject.info/fdroid/repo/",
+        "https://cdn.kde.org/android/stable-releases/fdroid/repo/",
+        "https://fdroid.fedilab.app/repo/",
+        "https://app.futo.org/fdroid/repo/",
+        "https://fdroid.mm20.de/repo/",
+        "https://s2.spiritcroc.de/fdroid/repo/",
+        "https://molly.im/fdroid/foss/fdroid/repo/",
+        "https://mobileapp.bitwarden.com/fdroid/repo/",
+        "https://app.simplex.chat/fdroid/repo/",
+        "https://brave-browser-apk-release.s3.brave.com/fdroid/repo/",
+        "https://fdroid.ironfoxoss.org/fdroid/repo/",
+        "https://breezy-weather.github.io/fdroid-repo/fdroid/repo/",
+        "https://gh.artemchep.com/keyguard-repo-fdroid/repo/",
+        "https://static.cryptomator.org/android/fdroid/repo/",
+        "https://fdroid.getsession.org/fdroid/repo/",
+        "https://releases.threema.ch/fdroid/repo/",
+        "https://pkgs.collaboraoffice.com/downloads/fdroid/repo/",
+        "https://ltheinrich.de/fdroid/repo/",
+        "https://repo.kuschku.de/fdroid/repo/",
+        "https://fdroid.tagesschau.de/repo/",
+        "https://raw.githubusercontent.com/xarantolus/fdroid/main/fdroid/repo/",
+    };
     private static boolean trustedIcon(Uri u) {
-        if(!"https".equals(u.getScheme())||u.getHost()==null)return false;
-        String host=u.getHost();
-        return host.equals("f-droid.org")||host.equals("apt.izzysoft.de")||host.equals("guardianproject.info")
-            ||host.endsWith(".f-droid.org")||host.endsWith(".googleusercontent.com")||host.endsWith(".ggpht.com");
+        if (!"https".equals(u.getScheme()) || u.getHost()==null || u.getUserInfo()!=null) return false;
+        String host = u.getHost();
+        if (host.endsWith(".googleusercontent.com") || host.endsWith(".ggpht.com")) return true;
+        String link = u.toString();
+        for(String base: ICON_PATHS) if(link.startsWith(base)) return true;
+        return false;
     }
     void event(String name,String value){
         runOnUiThread(()->{
