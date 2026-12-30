@@ -72,7 +72,7 @@ for(const a of data.apps){
  await click('GitHub');await shot('github');
  const codeApp=added.find(a=>a.id==='dev.terra.code');
  const codeVersion=codeApp.variants.find(v=>v.source==='GitHub');
- assert.ok(codeVersion.code>=2);
+ assert.ok(codeVersion.code>=3);
  assert.equal(codeVersion.signer,'afd27867db7ad298944f0261f87346b8fc01e76a1678ee23ad1317e136d24427');
  await fill('terracode');await click('TerraCode');await shot('terracode');
  await click('Скачать');
